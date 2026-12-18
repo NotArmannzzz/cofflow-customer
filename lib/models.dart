@@ -14,8 +14,7 @@ class CondimentOption {
     required this.additionalPrice,
   });
 
-  factory CondimentOption.fromJson(Map<String, dynamic> json) =>
-      CondimentOption(
+  factory CondimentOption.fromJson(Map<String, dynamic> json) => CondimentOption(
         id: parseInt(json['id']),
         condimentGroupId: parseInt(json['condiment_group_id']),
         name: json['name']?.toString() ?? '',
@@ -49,15 +48,15 @@ class CondimentGroup {
   bool get isMulti => type == 'multi_select';
 
   factory CondimentGroup.fromJson(Map<String, dynamic> json) => CondimentGroup(
-    id: parseInt(json['id']),
-    name: json['name']?.toString() ?? '',
-    type: json['type']?.toString() ?? 'single_select',
-    isRequired: parseBool(json['is_required']),
-    options: (json['options'] as List<dynamic>? ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map(CondimentOption.fromJson)
-        .toList(),
-  );
+        id: parseInt(json['id']),
+        name: json['name']?.toString() ?? '',
+        type: json['type']?.toString() ?? 'single_select',
+        isRequired: parseBool(json['is_required']),
+        options: (json['options'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(CondimentOption.fromJson)
+            .toList(),
+      );
 }
 
 /// A menu item from the backend (`/menus`).
@@ -68,7 +67,6 @@ class Product {
   final int price;
   final String category; // category display name, e.g. "Coffee"
   final String description;
-
   /// Member points earned per unit (backend `points_per_item`).
   final int points;
   final List<CondimentGroup> condimentGroups;
@@ -156,12 +154,7 @@ const Map<String, String> kStatusLabels = {
 };
 
 /// Ordered status steps used by the tracking timeline.
-const List<String> kStatusFlow = [
-  'pending',
-  'processing',
-  'ready',
-  'completed',
-];
+const List<String> kStatusFlow = ['pending', 'processing', 'ready', 'completed'];
 
 class Order {
   final int id;
@@ -205,15 +198,11 @@ class Order {
     }
   }
 
-  bool get isActive =>
-      status == 'pending' || status == 'processing' || status == 'ready';
+  bool get isActive => status == 'pending' || status == 'processing' || status == 'ready';
 
   /// Builds an order from a backend payload. [items] is supplied separately
   /// because polling responses are only used to refresh status fields.
-  factory Order.fromJson(
-    Map<String, dynamic> json, {
-    List<CartItem> items = const [],
-  }) {
+  factory Order.fromJson(Map<String, dynamic> json, {List<CartItem> items = const []}) {
     return Order(
       id: parseInt(json['id']),
       items: items,
@@ -230,18 +219,18 @@ class Order {
   }
 
   Order copyWith({String? status, String? paymentStatus}) => Order(
-    id: id,
-    items: items,
-    total: total,
-    timestamp: timestamp,
-    status: status ?? this.status,
-    queueNumber: queueNumber,
-    paymentMethod: paymentMethod,
-    paymentStatus: paymentStatus ?? this.paymentStatus,
-    qrCodeUrl: qrCodeUrl,
-    vaNumber: vaNumber,
-    paymentChannel: paymentChannel,
-  );
+        id: id,
+        items: items,
+        total: total,
+        timestamp: timestamp,
+        status: status ?? this.status,
+        queueNumber: queueNumber,
+        paymentMethod: paymentMethod,
+        paymentStatus: paymentStatus ?? this.paymentStatus,
+        qrCodeUrl: qrCodeUrl,
+        vaNumber: vaNumber,
+        paymentChannel: paymentChannel,
+      );
 }
 
 /// Customer profile, sourced from `/auth/me`.
@@ -291,28 +280,41 @@ class TierBenefit {
   final String description;
 
   factory TierBenefit.fromJson(Map<String, dynamic> json) => TierBenefit(
-    title: json['title']?.toString() ?? '',
-    description: json['description']?.toString() ?? '',
-  );
+        title: json['title']?.toString() ?? '',
+        description: json['description']?.toString() ?? '',
+      );
 }
 
-/// One membership tier: points needed, per-order discount and extra benefits.
 class TierThreshold {
-  TierThreshold(this.tier, this.threshold);
+  const TierThreshold(
+    this.tier,
+    this.threshold, {
+    this.discountPercent = 0,
+    this.benefits = const [],
+  });
+
   final String tier;
   final int threshold;
+  final double discountPercent;
+  final List<TierBenefit> benefits;
+
+  factory TierThreshold.fromJson(Map<String, dynamic> json) => TierThreshold(
+        json['tier']?.toString() ?? '',
+        parseInt(json['threshold']),
+        discountPercent: parseDouble(json['discount_percent']),
+        benefits: (json['benefits'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(TierBenefit.fromJson)
+            .toList(),
+      );
 }
 
-/// `/loyalty` summary: balance, tier and progress to the next tier.
+/// `/loyalty` summary: points, tier and progress to the next tier.
 class LoyaltySummary {
   LoyaltySummary({
     required this.enabled,
-    required this.pointsBalance,
     required this.lifetimePoints,
     required this.tier,
-    required this.discountPercent,
-    this.maxDiscount,
-    required this.benefits,
     this.nextTier,
     this.nextTierAt,
     required this.pointsToNextTier,
@@ -321,12 +323,8 @@ class LoyaltySummary {
   });
 
   final bool enabled;
-  final int pointsBalance;
   final int lifetimePoints;
   final String tier;
-  final double discountPercent;
-  final double? maxDiscount;
-  final List<String> benefits;
   final String? nextTier;
   final int? nextTierAt;
   final int pointsToNextTier;
@@ -341,35 +339,22 @@ class LoyaltySummary {
         .threshold;
     final span = nextTierAt! - current;
     if (span <= 0) return 1;
-    return ((points - current) / span).clamp(0, 1).toDouble();
+    return ((lifetimePoints - current) / span).clamp(0, 1).toDouble();
   }
 
   factory LoyaltySummary.fromJson(Map<String, dynamic> j) => LoyaltySummary(
-    enabled: parseBool(j['enabled'], fallback: true),
-    pointsBalance: parseInt(j['points_balance']),
-    lifetimePoints: parseInt(j['lifetime_points']),
-    tier: j['tier']?.toString() ?? 'bronze',
-    discountPercent: parseDouble(j['discount_percent']),
-    maxDiscount: j['max_discount'] == null
-        ? null
-        : parseDouble(j['max_discount']),
-    benefits: ((j['benefits'] as List?) ?? const [])
-        .map((b) => b.toString())
-        .toList(),
-    nextTier: j['next_tier']?.toString(),
-    nextTierAt: j['next_tier_at'] == null ? null : parseInt(j['next_tier_at']),
-    pointsToNextTier: parseInt(j['points_to_next_tier']),
-    minItemPrice: parseDouble(j['min_item_price']).round(),
-    tiers: ((j['tiers'] as List?) ?? const [])
-        .whereType<Map>()
-        .map(
-          (t) => TierThreshold(
-            t['tier']?.toString() ?? '',
-            parseInt(t['threshold']),
-          ),
-        )
-        .toList(),
-  );
+        enabled: parseBool(j['enabled'], fallback: true),
+        lifetimePoints: parseInt(j['lifetime_points']),
+        tier: j['tier']?.toString() ?? 'bronze',
+        nextTier: j['next_tier']?.toString(),
+        nextTierAt: j['next_tier_at'] == null ? null : parseInt(j['next_tier_at']),
+        pointsToNextTier: parseInt(j['points_to_next_tier']),
+        minItemPrice: parseDouble(j['min_item_price']).round(),
+        tiers: ((j['tiers'] as List?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(TierThreshold.fromJson)
+            .toList(),
+      );
 }
 
 class PointHistory {
@@ -382,18 +367,18 @@ class PointHistory {
   });
 
   final int id;
-  final String type; // earn | adjust
+  final String type; // earn | redeem | adjust
   final int points;
   final String description;
   final DateTime? createdAt;
 
   factory PointHistory.fromJson(Map<String, dynamic> j) => PointHistory(
-    id: parseInt(j['id']),
-    type: j['type']?.toString() ?? '',
-    points: parseInt(j['points']),
-    description: j['description']?.toString() ?? '',
-    createdAt: parseDateTime(j['created_at'])?.toLocal(),
-  );
+        id: parseInt(j['id']),
+        type: j['type']?.toString() ?? '',
+        points: parseInt(j['points']),
+        description: j['description']?.toString() ?? '',
+        createdAt: parseDateTime(j['created_at'])?.toLocal(),
+      );
 }
 
 class AppNotification {
@@ -414,34 +399,33 @@ class AppNotification {
   final DateTime? createdAt;
 
   factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
-    id: parseInt(j['id']),
-    title: j['title']?.toString() ?? '',
-    body: j['body']?.toString() ?? '',
-    type: j['type']?.toString() ?? '',
-    isRead: parseBool(j['is_read']),
-    createdAt: parseDateTime(j['created_at'])?.toLocal(),
-  );
+        id: parseInt(j['id']),
+        title: j['title']?.toString() ?? '',
+        body: j['body']?.toString() ?? '',
+        type: j['type']?.toString() ?? '',
+        isRead: parseBool(j['is_read']),
+        createdAt: parseDateTime(j['created_at'])?.toLocal(),
+      );
 }
 
-/// `/orders/quote` result: server-side totals for the current cart,
-/// including the automatic member (tier) discount.
+/// `/orders/quote` result: server-side totals for the current cart.
 class OrderQuote {
   OrderQuote({
     required this.subtotal,
-    required this.voucherDiscount,
+    required this.tierDiscount,
     required this.total,
     required this.estimatedPoints,
   });
 
   final double subtotal;
-  final double voucherDiscount;
+  final double tierDiscount;
   final double total;
   final int estimatedPoints;
 
   factory OrderQuote.fromJson(Map<String, dynamic> j) => OrderQuote(
-    subtotal: parseDouble(j['subtotal']),
-    voucherDiscount: parseDouble(j['voucher_discount']),
-    total: parseDouble(j['total']),
-    estimatedPoints: parseInt(j['estimated_points']),
-  );
+        subtotal: parseDouble(j['subtotal']),
+        tierDiscount: parseDouble(j['tier_discount']),
+        total: parseDouble(j['total']),
+        estimatedPoints: parseInt(j['estimated_points']),
+      );
 }
