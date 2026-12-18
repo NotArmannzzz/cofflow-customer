@@ -27,7 +27,13 @@ Aplikasi ini berkomunikasi langsung dengan backend Laravel melalui REST API meng
   - Program poin dimatikan admin: kartu disembunyikan.
 - **Filter Kategori Dinamis**: Mengambil daftar kategori secara real-time dari `GET /categories` dengan opsi default "Semua".
 - **Katalog Menu**: Menampilkan grid produk dari `GET /menus` beserta foto, harga, dan deskripsi singkat.
-- **Lihat Semua**: Tombol "Lihat Semua" di Home membuka layar `AllProductsScreen` yang menampilkan seluruh menu (kategori "Semua") dalam grid penuh. Produk yang diketuk tetap membuka layar detail.
+- **Tambah Cepat dari Kartu Menu**: Tombol **+** di kartu menu langsung menambah 1 item ke keranjang tanpa membuka halaman detail, lalu berubah menjadi **− jumlah +** (seperti ShopeeFood).
+  - **+** menambah 1. Jika produk sudah ada di keranjang, pilihan condiment terakhir dipakai ulang.
+  - **−** mengurangi 1 dari varian yang terakhir masuk keranjang. Pada jumlah 1, item dihapus dan tombol kembali menjadi **+**.
+  - Menu yang punya pilihan **wajib** (misal Ukuran) tetap membuka halaman detail pada **+** pertama, karena pilihannya harus ditentukan dulu.
+  - Mengetuk bagian lain kartu tetap membuka halaman detail untuk mengatur condiment opsional dan catatan.
+- **Bar Checkout**: Selama keranjang berisi, bar di bawah daftar menu menampilkan jumlah item dan subtotal beserta tombol **CHECKOUT**. Bar ini ada di Home dan di layar Semua Menu. Mengetuknya membuka tab Keranjang untuk lanjut ke pembayaran. Subtotal di bar belum dipotong diskon membership; potongan dihitung di Keranjang.
+- **Lihat Semua**: Tombol "Lihat Semua" di Home membuka layar `AllProductsScreen` yang menampilkan seluruh menu (kategori "Semua") dalam grid penuh, lengkap dengan tombol tambah cepat dan bar checkout. Produk yang diketuk tetap membuka layar detail.
 
 ### 3. Detail & Kustomisasi Produk (Condiment Dinamis)
 
@@ -39,6 +45,7 @@ Aplikasi ini berkomunikasi langsung dengan backend Laravel melalui REST API meng
 ### 4. Keranjang Belanja (Cart)
 
 - Manajemen item: Tambah/kurang kuantitas atau hapus item.
+- Sinkron dengan kartu menu: Perubahan isi keranjang diberitahukan lewat `AppState.cartVersion` (`ValueNotifier`), sehingga angka di kartu menu dan bar checkout ikut diperbarui.
 - Kalkulasi harga dinamis: `unitPrice` dihitung dari harga dasar produk ditambah seluruh `additional_price` condiment yang dipilih. Subtotal dan total dihitung secara real-time.
 - Hitungan server: `POST /orders/quote` mengembalikan subtotal, potongan membership, total, dan poin yang akan didapat. Harga akhir selalu ditentukan server.
 - Identifikasi unik: Baris keranjang membedakan kombinasi condiment yang berbeda untuk produk yang sama.
@@ -59,6 +66,7 @@ Mendukung 3 metode pembayaran utama:
 - **Polling Resilient**: Service menangani error transien (timeout/koneksi putus) secara transparan tanpa menginterupsi antarmuka polling.
 - Informasi nomor antrean (`Antrean #X`) dan estimasi waktu penyiapan.
 - Dialog konfirmasi otomatis saat pesanan telah berstatus `completed`.
+- **Badge Pesanan Aktif**: Ikon tab **PESANAN** di menu bawah menampilkan badge merah berisi jumlah pesanan yang masih aktif (`pending`, `processing`, `ready`). Badge muncul setelah pesanan dibuat atau pembayaran QRIS/VA lunas, angkanya turun saat polling mendapati pesanan `completed` atau `cancelled`, dan badge disembunyikan saat tidak ada pesanan aktif.
 
 ### 7. Profil & Riwayat Pesanan
 
@@ -81,7 +89,7 @@ Aplikasi membaca dua format respons `/loyalty`: format dengan `lifetime_points` 
 
 - **Notifikasi**: Daftar notifikasi dan jumlah yang belum dibaca. Jumlahnya diperbarui tiap 20 detik selama beranda terbuka.
 - **Chat Bantuan**: Percakapan dengan admin lewat `/support/messages`.
-- **Info Toko & FAQ**: Diambil dari `GET /app-info` (lihat [Keterbatasan Saat Ini](#keterbatasan-saat-ini)).
+- **Info Toko & FAQ**: Diambil dari `GET /app-info` dan diisi admin di web admin (menu **Info Toko & FAQ**). Kalau gagal dimuat, Chat Bantuan tetap bisa dibuka.
 
 ---
 
@@ -90,7 +98,7 @@ Aplikasi membaca dua format respons `/loyalty`: format dengan `lifetime_points` 
 | Layer                | Teknologi                            | Keterangan                                               |
 | -------------------- | ------------------------------------ | -------------------------------------------------------- |
 | **Framework**        | Flutter 3.44.x (Dart 3.11+)          | Mobile Multiplatform (Android/iOS)                       |
-| **State Management** | `StatefulWidget` + static `AppState` | State reaktif terpusat                                   |
+| **State Management** | `StatefulWidget` + static `AppState` | State reaktif terpusat (`ValueNotifier` untuk keranjang) |
 | **HTTP Client**      | `dio` ^5.4.0                         | Network client + Interceptors                            |
 | **Secure Storage**   | `flutter_secure_storage` ^9.0.0      | Penyimpanan token terenkripsi                            |
 | **Typography**       | `google_fonts` ^6.1.0                | Font family: Plus Jakarta Sans                           |
@@ -190,19 +198,24 @@ _Atau buat akun baru langsung melalui menu **Daftar** di aplikasi._
 1. **Autentikasi**: Buka aplikasi $\rightarrow$ Login menggunakan akun customer atau daftar akun baru.
 2. **Eksplorasi Menu**: Di layar Home, gunakan filter kategori (misal: "Coffee") $\rightarrow$ Produk tersaring dinamis.
    - Ketuk **Lihat Semua** di sebelah "Pilihan Populer" $\rightarrow$ Layar "Semua Menu" menampilkan seluruh produk $\rightarrow$ Ketuk produk untuk membuka detail.
-3. **Kustomisasi**: Pilih salah satu menu $\rightarrow$ Atur opsi condiment (Ukuran, Tingkat Manis, Extra, dll.) dan jumlah $\rightarrow$ Klik **Tambah ke Keranjang**.
-4. **Keranjang**: Masuk ke tab Keranjang $\rightarrow$ Verifikasi item, pilihan condiment, potongan membership, total harga, dan poin yang didapat $\rightarrow$ Klik **Pilih Pembayaran**.
-5. **Checkout**:
+3. **Tambah Cepat**: Di Home, tekan **+** pada menu tanpa pilihan wajib $\rightarrow$ Tombol berubah menjadi **− 1 +** dan bar **CHECKOUT** muncul di bawah.
+   - Tekan **+** / **−** beberapa kali $\rightarrow$ Angka di kartu dan subtotal di bar ikut berubah. Pada jumlah 0, tombol kembali menjadi **+** dan bar hilang.
+   - Tekan **+** pada menu dengan pilihan wajib $\rightarrow$ Halaman detail terbuka.
+   - Tekan **CHECKOUT** $\rightarrow$ Tab Keranjang terbuka berisi item tadi.
+4. **Kustomisasi**: Pilih salah satu menu $\rightarrow$ Atur opsi condiment (Ukuran, Tingkat Manis, Extra, dll.) dan jumlah $\rightarrow$ Klik **Tambah ke Keranjang**.
+5. **Keranjang**: Masuk ke tab Keranjang $\rightarrow$ Verifikasi item, pilihan condiment, potongan membership, total harga, dan poin yang didapat $\rightarrow$ Klik **Pilih Pembayaran**.
+6. **Checkout**:
    - Pilih metode **Cash**, **QRIS**, atau **Virtual Account (BCA/BNI/BRI/Mandiri)**.
    - Klik **Pesan Sekarang**.
-6. **Pembayaran**:
+7. **Pembayaran**:
    - Jika memilih QRIS/VA: Layar menampilkan QR / Nomor VA. Polling status berjalan otomatis tiap 4 detik hingga pembayaran terdeteksi.
    - Jika memilih Cash: Pesanan langsung dialihkan ke tab tracking.
-7. **Tracking Antrean**: Tab Pesanan akan melakukan polling status tiap 5 detik (`pending` $\rightarrow$ `processing` $\rightarrow$ `ready` $\rightarrow$ `completed`).
-8. **Penyelesaian**: Saat status menjadi `completed`, dialog sukses muncul.
-9. **Riwayat & Profil**: Buka tab Profil $\rightarrow$ Verifikasi data pengguna dan daftar riwayat transaksi.
-10. **Membership**: Ketuk kartu member di Home $\rightarrow$ Verifikasi level, jumlah poin, dan riwayat. Poin bertambah setelah pesanan berstatus `completed`.
-11. **Keluar**: Tekan tombol Logout $\rightarrow$ Token dihapus dan layar kembali ke halaman Login.
+8. **Tracking Antrean**: Tab Pesanan akan melakukan polling status tiap 5 detik (`pending` $\rightarrow$ `processing` $\rightarrow$ `ready` $\rightarrow$ `completed`).
+   - Verifikasi badge di ikon tab **PESANAN** menampilkan jumlah pesanan aktif. Buat pesanan kedua $\rightarrow$ angka bertambah. Ubah status pesanan menjadi `completed` dari web admin $\rightarrow$ dalam ±5 detik angka berkurang, dan badge hilang saat tidak ada pesanan aktif.
+9. **Penyelesaian**: Saat status menjadi `completed`, dialog sukses muncul.
+10. **Riwayat & Profil**: Buka tab Profil $\rightarrow$ Verifikasi data pengguna dan daftar riwayat transaksi.
+11. **Membership**: Ketuk kartu member di Home $\rightarrow$ Verifikasi level, jumlah poin, dan riwayat. Poin bertambah setelah pesanan berstatus `completed`.
+12. **Keluar**: Tekan tombol Logout $\rightarrow$ Token dihapus dan layar kembali ke halaman Login.
 
 ---
 
@@ -226,7 +239,7 @@ Format respons standar backend:
 | `GET`   | `/auth/me`                     | Mengambil data profil pelanggan aktif                                                 |
 | `PUT`   | `/auth/change-password`        | Mengganti password & mengembalikan token baru                                         |
 | `PUT`   | `/auth/profile`                | Mengubah nama & nomor HP (**belum tersedia di backend**)                              |
-| `GET`   | `/app-info`                    | Info toko & FAQ (**belum tersedia di backend**)                                       |
+| `GET`   | `/app-info`                    | Info toko & FAQ untuk halaman Bantuan                                                 |
 | `GET`   | `/menus`                       | Mengambil seluruh katalog menu aktif                                                  |
 | `GET`   | `/categories`                  | Mengambil daftar kategori menu                                                        |
 | `POST`  | `/orders/quote`                | Menghitung subtotal, potongan, total, & estimasi poin tanpa membuat pesanan           |
@@ -291,9 +304,9 @@ APK release masih ditandatangani dengan debug key. Untuk diunggah ke Play Store,
 
 ## Keterbatasan Saat Ini
 
-- **Edit profil dan halaman info toko/FAQ** belum berfungsi karena `PUT /auth/profile` dan `GET /app-info` belum ada di backend.
+- **Edit profil** belum berfungsi karena `PUT /auth/profile` belum ada di backend.
 - **Kolom pencarian di Home** belum menyaring menu.
-- **Pesanan aktif** di tab Pesanan hanya tersimpan selama aplikasi berjalan. Setelah aplikasi ditutup, pesanan tetap bisa dilihat di riwayat pada tab Profil.
+- **Pesanan aktif** di tab Pesanan hanya tersimpan selama aplikasi berjalan. Setelah aplikasi ditutup, badge di tab Pesanan kembali ke 0 walaupun masih ada pesanan yang belum selesai di server. Pesanan tersebut tetap bisa dilihat di riwayat pada tab Profil.
 - **Halaman pembayaran QRIS/VA** tidak bisa dibuka kembali setelah ditinggalkan.
 - **Kode promo dan pembatalan pesanan** sudah didukung backend, tetapi belum ada di aplikasi.
 - **Tes "Shows splash branding when logged out"** gagal karena masih mencari teks "Konco Space", sedangkan splash screen sekarang memakai gambar logo.

@@ -203,7 +203,7 @@ class _CartToastWidgetState extends State<_CartToastWidget>
 
   @override
   Widget build(BuildContext context) {
-    final bottomPadding = MediaQuery.of(context).padding.bottom + 98.0;
+    final bottomPadding = MediaQuery.of(context).padding.bottom + 174.0;
 
     return Positioned(
       bottom: bottomPadding,
@@ -320,6 +320,37 @@ class AppState {
 
   static List<CartItem> cart = [];
 
+  /// Naik setiap isi keranjang berubah, agar kartu menu dan bar checkout ikut diperbarui.
+  static final ValueNotifier<int> cartVersion = ValueNotifier<int>(0);
+
+  /// Jumlah produk ini di keranjang, gabungan semua pilihan condiment.
+  static int quantityOf(Product product) => cart
+      .where((i) => i.product.id == product.id)
+      .fold(0, (sum, i) => sum + i.quantity);
+
+  /// Tambah 1 dari kartu menu. Memakai pilihan terakhir jika produk sudah ada.
+  static void quickAdd(Product product) {
+    final index = cart.lastIndexWhere((i) => i.product.id == product.id);
+    if (index == -1) {
+      cart.add(CartItem(product: product));
+    } else {
+      cart[index].quantity = (cart[index].quantity + 1).clamp(1, 99);
+    }
+    cartVersion.value++;
+  }
+
+  /// Kurangi 1 dari kartu menu. Baris dihapus jika jumlahnya habis.
+  static void quickRemove(Product product) {
+    final index = cart.lastIndexWhere((i) => i.product.id == product.id);
+    if (index == -1) return;
+    if (cart[index].quantity > 1) {
+      cart[index].quantity--;
+    } else {
+      cart.removeAt(index);
+    }
+    cartVersion.value++;
+  }
+
   /// Semua order yang masih aktif (pending / processing / ready).
   /// Diganti dari single `currentOrder` agar bisa lacak banyak order sekaligus.
   static List<Order> activeOrders = [];
@@ -342,6 +373,7 @@ class AppState {
     } else {
       cart.add(newItem);
     }
+    cartVersion.value++;
     // Tampilkan notifikasi animasi meluncur turun kebawah dalam 5 detik
     CartNotificationToast.show(context, itemName: newItem.product.name);
   }
@@ -359,6 +391,7 @@ class AppState {
     );
     activeOrders.add(order);
     cart = [];
+    cartVersion.value++;
     return order;
   }
 
@@ -1096,20 +1129,27 @@ class MainNavigationState extends State<MainNavigation> {
             letterSpacing: 1,
           ),
           type: BottomNavigationBarType.fixed,
-          items: const [
-            BottomNavigationBarItem(
+          items: [
+            const BottomNavigationBarItem(
               icon: Icon(LucideIcons.home),
               label: 'HOME',
             ),
             BottomNavigationBarItem(
-              icon: Icon(LucideIcons.shoppingBag),
+              // Badge jumlah pesanan aktif (pending / processing / ready).
+              icon: Badge(
+                isLabelVisible: AppState.activeOrders.isNotEmpty,
+                label: Text('${AppState.activeOrders.length}'),
+                backgroundColor: Colors.redAccent,
+                textColor: Colors.white,
+                child: const Icon(LucideIcons.shoppingBag),
+              ),
               label: 'PESANAN',
             ),
-            BottomNavigationBarItem(
+            const BottomNavigationBarItem(
               icon: Icon(LucideIcons.coffee),
               label: 'KERANJANG',
             ),
-            BottomNavigationBarItem(
+            const BottomNavigationBarItem(
               icon: Icon(LucideIcons.user),
               label: 'PROFIL',
             ),
@@ -1127,102 +1167,138 @@ class StickyHeader extends StatelessWidget {
   final String title, subtitle;
   final IconData icon;
   final bool hasNotification;
+
   /// When set, shows this asset image in place of the [title] text.
   final String? logoAsset;
   final VoidCallback? onIconTap;
+
   /// Unread count shown as a badge on the icon (0 hides it).
   final int badgeCount;
-  const StickyHeader(
-      {super.key,
-      required this.title,
-      required this.subtitle,
-      required this.icon,
-      this.hasNotification = false,
-      this.logoAsset,
-      this.onIconTap,
-      this.badgeCount = 0});
+  const StickyHeader({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    this.hasNotification = false,
+    this.logoAsset,
+    this.onIconTap,
+    this.badgeCount = 0,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: EdgeInsets.only(
-          top: MediaQuery.of(context).padding.top + 10,
-          bottom: 20,
-          left: 24,
-          right: 24),
+        top: MediaQuery.of(context).padding.top + 10,
+        bottom: 20,
+        left: 24,
+        right: 24,
+      ),
       decoration: BoxDecoration(
-          color: kBrandLight.withValues(alpha: 0.9),
-          border: Border(bottom: BorderSide(color: Colors.black.withValues(alpha: 0.05)))),
-      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (logoAsset != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Image.asset(logoAsset!,
-                  height: 32, fit: BoxFit.contain, semanticLabel: title),
-            )
-          else
-            Text(title,
-                style: GoogleFonts.plusJakartaSans(
+        color: kBrandLight.withValues(alpha: 0.9),
+        border: Border(
+          bottom: BorderSide(color: Colors.black.withValues(alpha: 0.05)),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (logoAsset != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Image.asset(
+                    logoAsset!,
+                    height: 32,
+                    fit: BoxFit.contain,
+                    semanticLabel: title,
+                  ),
+                )
+              else
+                Text(
+                  title,
+                  style: GoogleFonts.plusJakartaSans(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
                     color: kBrandDark,
-                    letterSpacing: -1)),
-          Text(subtitle,
-              style: const TextStyle(
+                    letterSpacing: -1,
+                  ),
+                ),
+              Text(
+                subtitle,
+                style: const TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.bold,
                   color: Colors.grey,
-                  letterSpacing: 1)),
-        ]),
-        Stack(clipBehavior: Clip.none, children: [
-          Material(
-            color: Colors.white,
-            shape: const CircleBorder(side: BorderSide(color: Color(0xFFF1F1F1))),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onIconTap,
-              child: SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Icon(icon, size: 18, color: kBrandDark)),
-            ),
-          ),
-          if (badgeCount > 0)
-            Positioned(
-              top: -4,
-              right: -4,
-              child: IgnorePointer(
-                child: Container(
-                  constraints: const BoxConstraints(minWidth: 20),
-                  height: 20,
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                      color: Colors.redAccent,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.white, width: 2)),
-                  child: Text(badgeCount > 99 ? '99+' : '$badgeCount',
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold)),
+                  letterSpacing: 1,
                 ),
               ),
-            )
-          else if (hasNotification)
-            Positioned(
-                top: 10,
-                right: 10,
-                child: Container(
+            ],
+          ),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Material(
+                color: Colors.white,
+                shape: const CircleBorder(
+                  side: BorderSide(color: Color(0xFFF1F1F1)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onIconTap,
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Icon(icon, size: 18, color: kBrandDark),
+                  ),
+                ),
+              ),
+              if (badgeCount > 0)
+                Positioned(
+                  top: -4,
+                  right: -4,
+                  child: IgnorePointer(
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 20),
+                      height: 20,
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                      child: Text(
+                        badgeCount > 99 ? '99+' : '$badgeCount',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else if (hasNotification)
+                Positioned(
+                  top: 10,
+                  right: 10,
+                  child: Container(
                     width: 8,
                     height: 8,
                     decoration: BoxDecoration(
-                        color: kBrandAccent,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2)))),
-        ]),
-      ]),
+                      color: kBrandAccent,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1253,7 +1329,10 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadProducts();
     _loadUnread();
     _loadLoyalty();
-    _notifTimer = Timer.periodic(const Duration(seconds: 20), (_) => _loadUnread());
+    _notifTimer = Timer.periodic(
+      const Duration(seconds: 20),
+      (_) => _loadUnread(),
+    );
   }
 
   @override
@@ -1273,7 +1352,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openNotifications() async {
     await Navigator.push(
-        context, MaterialPageRoute(builder: (_) => const NotificationsScreen()));
+      context,
+      MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+    );
     _loadUnread();
   }
 
@@ -1288,7 +1369,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openLoyalty() async {
     await Navigator.push(
-        context, MaterialPageRoute(builder: (_) => const LoyaltyScreen()));
+      context,
+      MaterialPageRoute(builder: (_) => const LoyaltyScreen()),
+    );
     _loadLoyalty();
   }
 
@@ -1436,12 +1519,21 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                       TextButton(
-                          onPressed: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => const AllProductsScreen())),
-                          child: const Text('Lihat Semua',
-                              style: TextStyle(
-                                  fontSize: 10, fontWeight: FontWeight.bold, color: Colors.grey))),
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const AllProductsScreen(),
+                          ),
+                        ),
+                        child: const Text(
+                          'Lihat Semua',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.grey,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1509,6 +1601,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
+        const CheckoutBar(),
       ],
     );
   }
@@ -1567,32 +1660,162 @@ class ProductCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Rp${product.price ~/ 1000}K',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                    color: kBrandDark,
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'Rp${product.price ~/ 1000}K',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        color: kBrandDark,
+                      ),
+                    ),
                   ),
                 ),
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: kBrandDark,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    LucideIcons.plus,
-                    color: Colors.white,
-                    size: 16,
-                  ),
-                ),
+                _QuantityStepper(product: product),
               ],
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Tombol "+" di kartu menu. Berubah menjadi "- 1 +" setelah produk masuk keranjang.
+class _QuantityStepper extends StatelessWidget {
+  const _QuantityStepper({required this.product});
+  final Product product;
+
+  void _add(BuildContext context, int quantity) {
+    // Pilihan wajib (misal ukuran) harus dipilih dulu di halaman detail.
+    if (quantity == 0 && product.condimentGroups.any((g) => g.isRequired)) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => DetailScreen(product: product)),
+      );
+      return;
+    }
+    AppState.quickAdd(product);
+  }
+
+  Widget _button(IconData icon, VoidCallback onTap) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: onTap,
+    child: Container(
+      width: 30,
+      height: 32,
+      decoration: BoxDecoration(
+        color: kBrandDark,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Icon(icon, color: Colors.white, size: 16),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: AppState.cartVersion,
+      builder: (context, _, _) {
+        final quantity = AppState.quantityOf(product);
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (quantity > 0) ...[
+              _button(LucideIcons.minus, () => AppState.quickRemove(product)),
+              SizedBox(
+                width: 22,
+                child: Text(
+                  '$quantity',
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    color: kBrandDark,
+                  ),
+                ),
+              ),
+            ],
+            _button(LucideIcons.plus, () => _add(context, quantity)),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Bar checkout di bawah daftar menu. Tersembunyi saat keranjang kosong.
+class CheckoutBar extends StatelessWidget {
+  const CheckoutBar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: AppState.cartVersion,
+      builder: (context, _, _) {
+        final cart = AppState.cart;
+        if (cart.isEmpty) return const SizedBox.shrink();
+        final count = cart.fold(0, (sum, i) => sum + i.quantity);
+        final subtotal = cart.fold(0, (sum, i) => sum + i.totalPrice);
+
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Material(
+              color: kBrandDark,
+              borderRadius: BorderRadius.circular(20),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () {
+                  Navigator.popUntil(context, (route) => route.isFirst);
+                  AppState.changeTab(2);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 18,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        LucideIcons.shoppingBag,
+                        color: kBrandAccent,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          '$count item  ·  ${_rupiah(subtotal)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                      const Text(
+                        'CHECKOUT',
+                        style: TextStyle(
+                          color: kBrandAccent,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -1608,15 +1831,24 @@ class _PointsBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-          color: kBrandAccent.withValues(alpha: 0.18),
-          borderRadius: BorderRadius.circular(100)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(LucideIcons.star, size: 11, color: kBrandDark),
-        const SizedBox(width: 4),
-        Text('+$points $label',
+        color: kBrandAccent.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(100),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(LucideIcons.star, size: 11, color: kBrandDark),
+          const SizedBox(width: 4),
+          Text(
+            '+$points $label',
             style: const TextStyle(
-                fontSize: 10, fontWeight: FontWeight.bold, color: kBrandDark)),
-      ]),
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              color: kBrandDark,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -2238,7 +2470,10 @@ class _CartScreenState extends State<CartScreen> {
                   _summaryRow('TOTAL', _rupiah(quote.total)),
                   if (quote.estimatedPoints > 0) ...[
                     const SizedBox(height: 8),
-                    _summaryRow('POIN DIDAPAT', '+${quote.estimatedPoints} poin'),
+                    _summaryRow(
+                      'POIN DIDAPAT',
+                      '+${quote.estimatedPoints} poin',
+                    ),
                   ],
                 ] else ...[
                   const SizedBox(height: 4),
@@ -2292,7 +2527,6 @@ class _CartScreenState extends State<CartScreen> {
       ),
     ],
   );
-
 }
 
 // ─────────────────────────────────────────────────────────
@@ -3296,23 +3530,32 @@ class _SubPageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-      padding: EdgeInsets.only(
-          top: MediaQuery.of(context).padding.top + 10,
-          bottom: 20,
-          left: 20,
-          right: 24),
-      decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border(
-              bottom: BorderSide(color: Colors.black.withValues(alpha: 0.05)))),
-      child: Row(children: [
+    padding: EdgeInsets.only(
+      top: MediaQuery.of(context).padding.top + 10,
+      bottom: 20,
+      left: 20,
+      right: 24,
+    ),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border(
+        bottom: BorderSide(color: Colors.black.withValues(alpha: 0.05)),
+      ),
+    ),
+    child: Row(
+      children: [
         IconButton(
-            icon: const Icon(LucideIcons.chevronLeft),
-            onPressed: () => Navigator.pop(context)),
+          icon: const Icon(LucideIcons.chevronLeft),
+          onPressed: () => Navigator.pop(context),
+        ),
         const SizedBox(width: 8),
-        Text(title,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-      ]));
+        Text(
+          title,
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+        ),
+      ],
+    ),
+  );
 }
 
 // ─────────────────────────────────────────────────────────
@@ -3365,42 +3608,56 @@ class _AllProductsScreenState extends State<AllProductsScreen> {
         backgroundColor: kBrandLight,
         elevation: 0,
         foregroundColor: kBrandDark,
-        title: const Text('Semua Menu',
-            style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Semua Menu',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
       ),
+      bottomNavigationBar: const CheckoutBar(),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: kBrandDark))
           : _error != null
-              ? Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(_error!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.grey)),
-                    const SizedBox(height: 12),
-                    TextButton(
-                        onPressed: _load,
-                        child: const Text('Coba lagi',
-                            style: TextStyle(
-                                color: kBrandDark,
-                                fontWeight: FontWeight.bold))),
-                  ]),
-                )
-              : _products.isEmpty
-                  ? const Center(
-                      child: Text('Belum ada menu',
-                          style: TextStyle(color: Colors.grey)))
-                  : GridView.builder(
-                      padding: const EdgeInsets.all(24),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              mainAxisSpacing: 20,
-                              crossAxisSpacing: 20,
-                              childAspectRatio: 0.8),
-                      itemCount: _products.length,
-                      itemBuilder: (ctx, i) =>
-                          ProductCard(product: _products[i]),
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _error!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.grey),
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: _load,
+                    child: const Text(
+                      'Coba lagi',
+                      style: TextStyle(
+                        color: kBrandDark,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
+                  ),
+                ],
+              ),
+            )
+          : _products.isEmpty
+          ? const Center(
+              child: Text(
+                'Belum ada menu',
+                style: TextStyle(color: Colors.grey),
+              ),
+            )
+          : GridView.builder(
+              padding: const EdgeInsets.all(24),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 20,
+                crossAxisSpacing: 20,
+                childAspectRatio: 0.8,
+              ),
+              itemCount: _products.length,
+              itemBuilder: (ctx, i) => ProductCard(product: _products[i]),
+            ),
     );
   }
 }
