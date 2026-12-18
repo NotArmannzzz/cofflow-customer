@@ -1127,102 +1127,138 @@ class StickyHeader extends StatelessWidget {
   final String title, subtitle;
   final IconData icon;
   final bool hasNotification;
+
   /// When set, shows this asset image in place of the [title] text.
   final String? logoAsset;
   final VoidCallback? onIconTap;
+
   /// Unread count shown as a badge on the icon (0 hides it).
   final int badgeCount;
-  const StickyHeader(
-      {super.key,
-      required this.title,
-      required this.subtitle,
-      required this.icon,
-      this.hasNotification = false,
-      this.logoAsset,
-      this.onIconTap,
-      this.badgeCount = 0});
+  const StickyHeader({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    this.hasNotification = false,
+    this.logoAsset,
+    this.onIconTap,
+    this.badgeCount = 0,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: EdgeInsets.only(
-          top: MediaQuery.of(context).padding.top + 10,
-          bottom: 20,
-          left: 24,
-          right: 24),
+        top: MediaQuery.of(context).padding.top + 10,
+        bottom: 20,
+        left: 24,
+        right: 24,
+      ),
       decoration: BoxDecoration(
-          color: kBrandLight.withValues(alpha: 0.9),
-          border: Border(bottom: BorderSide(color: Colors.black.withValues(alpha: 0.05)))),
-      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (logoAsset != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Image.asset(logoAsset!,
-                  height: 32, fit: BoxFit.contain, semanticLabel: title),
-            )
-          else
-            Text(title,
-                style: GoogleFonts.plusJakartaSans(
+        color: kBrandLight.withValues(alpha: 0.9),
+        border: Border(
+          bottom: BorderSide(color: Colors.black.withValues(alpha: 0.05)),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (logoAsset != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Image.asset(
+                    logoAsset!,
+                    height: 32,
+                    fit: BoxFit.contain,
+                    semanticLabel: title,
+                  ),
+                )
+              else
+                Text(
+                  title,
+                  style: GoogleFonts.plusJakartaSans(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
                     color: kBrandDark,
-                    letterSpacing: -1)),
-          Text(subtitle,
-              style: const TextStyle(
+                    letterSpacing: -1,
+                  ),
+                ),
+              Text(
+                subtitle,
+                style: const TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.bold,
                   color: Colors.grey,
-                  letterSpacing: 1)),
-        ]),
-        Stack(clipBehavior: Clip.none, children: [
-          Material(
-            color: Colors.white,
-            shape: const CircleBorder(side: BorderSide(color: Color(0xFFF1F1F1))),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onIconTap,
-              child: SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Icon(icon, size: 18, color: kBrandDark)),
-            ),
-          ),
-          if (badgeCount > 0)
-            Positioned(
-              top: -4,
-              right: -4,
-              child: IgnorePointer(
-                child: Container(
-                  constraints: const BoxConstraints(minWidth: 20),
-                  height: 20,
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                      color: Colors.redAccent,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.white, width: 2)),
-                  child: Text(badgeCount > 99 ? '99+' : '$badgeCount',
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold)),
+                  letterSpacing: 1,
                 ),
               ),
-            )
-          else if (hasNotification)
-            Positioned(
-                top: 10,
-                right: 10,
-                child: Container(
+            ],
+          ),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Material(
+                color: Colors.white,
+                shape: const CircleBorder(
+                  side: BorderSide(color: Color(0xFFF1F1F1)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onIconTap,
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Icon(icon, size: 18, color: kBrandDark),
+                  ),
+                ),
+              ),
+              if (badgeCount > 0)
+                Positioned(
+                  top: -4,
+                  right: -4,
+                  child: IgnorePointer(
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 20),
+                      height: 20,
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                      child: Text(
+                        badgeCount > 99 ? '99+' : '$badgeCount',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else if (hasNotification)
+                Positioned(
+                  top: 10,
+                  right: 10,
+                  child: Container(
                     width: 8,
                     height: 8,
                     decoration: BoxDecoration(
-                        color: kBrandAccent,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2)))),
-        ]),
-      ]),
+                      color: kBrandAccent,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1251,7 +1287,10 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadCategories();
     _loadProducts();
     _loadUnread();
-    _notifTimer = Timer.periodic(const Duration(seconds: 20), (_) => _loadUnread());
+    _notifTimer = Timer.periodic(
+      const Duration(seconds: 20),
+      (_) => _loadUnread(),
+    );
   }
 
   @override
@@ -1271,12 +1310,17 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openNotifications() async {
     await Navigator.push(
-        context, MaterialPageRoute(builder: (_) => const NotificationsScreen()));
+      context,
+      MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+    );
     _loadUnread();
   }
 
   void _openLoyalty() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => const LoyaltyScreen()));
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const LoyaltyScreen()),
+    );
   }
 
   Future<void> _loadCategories() async {
@@ -1419,12 +1463,21 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                       TextButton(
-                          onPressed: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => const AllProductsScreen())),
-                          child: const Text('Lihat Semua',
-                              style: TextStyle(
-                                  fontSize: 10, fontWeight: FontWeight.bold, color: Colors.grey))),
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const AllProductsScreen(),
+                          ),
+                        ),
+                        child: const Text(
+                          'Lihat Semua',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.grey,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1662,15 +1715,24 @@ class _PointsBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-          color: kBrandAccent.withValues(alpha: 0.18),
-          borderRadius: BorderRadius.circular(100)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(LucideIcons.star, size: 11, color: kBrandDark),
-        const SizedBox(width: 4),
-        Text('+$points $label',
+        color: kBrandAccent.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(100),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(LucideIcons.star, size: 11, color: kBrandDark),
+          const SizedBox(width: 4),
+          Text(
+            '+$points $label',
             style: const TextStyle(
-                fontSize: 10, fontWeight: FontWeight.bold, color: kBrandDark)),
-      ]),
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              color: kBrandDark,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -2078,26 +2140,56 @@ class _CartScreenState extends State<CartScreen> {
     _refreshQuote();
   }
 
-  /// Re-prices the cart on the server so the shown member (tier) discount and
-  /// total match what checkout will charge. On failure the local subtotal is shown.
+  /// Re-prices the cart on the server while a voucher is selected, so the
+  /// shown discount and min. order check match what checkout will charge.
   Future<void> _refreshQuote() async {
-    if (AppState.cart.isEmpty) {
-      if (_quote != null) setState(() => _quote = null);
+    final voucher = AppState.selectedVoucher;
+    if (voucher == null || AppState.cart.isEmpty) {
+      if (_quote != null || _voucherError != null) {
+        setState(() {
+          _quote = null;
+          _voucherError = null;
+        });
+      }
       return;
     }
     final seq = ++_quoteSeq;
+    if (AppState.cart.isEmpty) return;
+
     try {
-      final q = await OrderService.quote(cartItems: List.from(AppState.cart));
+      final q = await OrderService.quote(
+        cartItems: List.from(AppState.cart),
+        voucherId: voucher.id,
+      );
       if (!mounted || seq != _quoteSeq) return;
-      setState(() => _quote = q);
-    } on ApiException {
+      setState(() {
+        _quote = q;
+        _voucherError = null;
+      });
+    } on ApiException catch (e) {
       if (!mounted || seq != _quoteSeq) return;
-      setState(() => _quote = null);
+      setState(() {
+        _quote = null;
+        _voucherError = e.message;
+      });
     }
   }
 
   void _cartChanged(VoidCallback change) {
     setState(change);
+    _refreshQuote();
+  }
+
+  Future<void> _pickVoucher() async {
+    final picked = await showModalBottomSheet<_VoucherPick>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) =>
+          VoucherPickerSheet(selectedId: AppState.selectedVoucher?.id),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => AppState.selectedVoucher = picked.voucher);
     _refreshQuote();
   }
 
@@ -2117,7 +2209,11 @@ class _CartScreenState extends State<CartScreen> {
         paymentChannel: choice.channel,
       );
       if (!mounted) return;
-      setState(() => _placing = false);
+      ++_quoteSeq;
+      setState(() {
+        _placing = false;
+        _quote = null;
+      });
 
       if (order.paymentMethod == 'cash') {
         AppState.changeTab(1);
@@ -2142,11 +2238,11 @@ class _CartScreenState extends State<CartScreen> {
   @override
   Widget build(BuildContext context) {
     int subtotal = AppState.cart.fold(0, (s, i) => s + i.totalPrice);
-    final cartPoints =
-        AppState.cart.fold<int>(0, (s, i) => s + i.product.points * i.quantity);
-    final quote = _quote;
-    final tierLabel = kTierLabels[quote?.memberTier] ?? quote?.memberTier ?? '';
-    final tierPct = quote?.tierDiscountPercent;
+    final cartPoints = AppState.cart.fold<int>(
+      0,
+      (s, i) => s + i.product.points * i.quantity,
+    );
+    final voucher = AppState.selectedVoucher;
 
     return Column(
       children: [
@@ -2281,29 +2377,36 @@ class _CartScreenState extends State<CartScreen> {
             ),
             child: Column(
               children: [
-                _summaryRow('SUBTOTAL', _rupiah(quote?.subtotal ?? subtotal)),
-                if (quote != null && quote.tierDiscount > 0) ...[
+                _voucherTile(),
+                const SizedBox(height: 16),
+                _summaryRow('SUBTOTAL', _rupiah(_quote?.subtotal ?? subtotal)),
+                if (voucher != null && _quote != null) ...[
                   const SizedBox(height: 8),
                   _summaryRow(
-                    'POTONGAN MEMBER ${tierLabel.toUpperCase()}'
-                        '${tierPct != null ? ' (${_pct(tierPct)}%)' : ''}',
-                    '-${_rupiah(quote.tierDiscount)}',
+                    'DISKON VOUCHER',
+                    '-${_rupiah(_quote!.voucherDiscount)}',
                     valueColor: Colors.green.shade700,
                   ),
-                ],
-                if (quote != null && quote.total != quote.subtotal) ...[
                   const SizedBox(height: 8),
-                  _summaryRow('TOTAL', _rupiah(quote.total)),
+                  _summaryRow('TOTAL', _rupiah(_quote!.total)),
                 ],
                 if (cartPoints > 0) ...[
                   const SizedBox(height: 8),
-                  _summaryRow('POIN DIDAPAT', '+$cartPoints poin'),
+                  _summaryRow('TOTAL', _rupiah(quote.total)),
+                  if (quote.estimatedPoints > 0) ...[
+                    const SizedBox(height: 8),
+                    _summaryRow(
+                      'POIN DIDAPAT',
+                      '+${quote.estimatedPoints} poin',
+                    ),
+                  ],
+                ] else ...[
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Potongan dan total dihitung saat checkout',
+                    style: TextStyle(fontSize: 9, color: Colors.grey),
+                  ),
                 ],
-                const SizedBox(height: 4),
-                const Text(
-                  'Pajak & total final dihitung oleh server',
-                  style: TextStyle(fontSize: 9, color: Colors.grey),
-                ),
                 const SizedBox(height: 24),
                 ElevatedButton(
                   onPressed: _placing ? null : _checkout,
@@ -2349,6 +2452,81 @@ class _CartScreenState extends State<CartScreen> {
       ),
     ],
   );
+
+  Widget _voucherTile() {
+    final v = AppState.selectedVoucher;
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: _placing ? null : _pickVoucher,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: _voucherError != null
+                  ? Colors.redAccent
+                  : v != null
+                  ? kBrandAccent
+                  : const Color(0xFFE6E6E3),
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(LucideIcons.ticket, size: 20, color: kBrandDark),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      v == null ? 'Pakai voucher poin' : v.name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: kBrandDark,
+                        fontSize: 13,
+                      ),
+                    ),
+                    Text(
+                      _voucherError ??
+                          (v == null
+                              ? 'Tukar poin jadi voucher, lalu pakai di sini'
+                              : 'Kode ${v.code}'),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: _voucherError != null
+                            ? Colors.redAccent
+                            : Colors.grey,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (v != null)
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(LucideIcons.x, size: 18),
+                  onPressed: _placing
+                      ? null
+                      : () {
+                          setState(() => AppState.selectedVoucher = null);
+                          _refreshQuote();
+                        },
+                )
+              else
+                const Icon(
+                  LucideIcons.chevronRight,
+                  size: 18,
+                  color: Colors.grey,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 // ─────────────────────────────────────────────────────────
@@ -3352,23 +3530,32 @@ class _SubPageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-      padding: EdgeInsets.only(
-          top: MediaQuery.of(context).padding.top + 10,
-          bottom: 20,
-          left: 20,
-          right: 24),
-      decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border(
-              bottom: BorderSide(color: Colors.black.withValues(alpha: 0.05)))),
-      child: Row(children: [
+    padding: EdgeInsets.only(
+      top: MediaQuery.of(context).padding.top + 10,
+      bottom: 20,
+      left: 20,
+      right: 24,
+    ),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border(
+        bottom: BorderSide(color: Colors.black.withValues(alpha: 0.05)),
+      ),
+    ),
+    child: Row(
+      children: [
         IconButton(
-            icon: const Icon(LucideIcons.chevronLeft),
-            onPressed: () => Navigator.pop(context)),
+          icon: const Icon(LucideIcons.chevronLeft),
+          onPressed: () => Navigator.pop(context),
+        ),
         const SizedBox(width: 8),
-        Text(title,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-      ]));
+        Text(
+          title,
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+        ),
+      ],
+    ),
+  );
 }
 
 // ─────────────────────────────────────────────────────────
@@ -3421,42 +3608,55 @@ class _AllProductsScreenState extends State<AllProductsScreen> {
         backgroundColor: kBrandLight,
         elevation: 0,
         foregroundColor: kBrandDark,
-        title: const Text('Semua Menu',
-            style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Semua Menu',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: kBrandDark))
           : _error != null
-              ? Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(_error!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.grey)),
-                    const SizedBox(height: 12),
-                    TextButton(
-                        onPressed: _load,
-                        child: const Text('Coba lagi',
-                            style: TextStyle(
-                                color: kBrandDark,
-                                fontWeight: FontWeight.bold))),
-                  ]),
-                )
-              : _products.isEmpty
-                  ? const Center(
-                      child: Text('Belum ada menu',
-                          style: TextStyle(color: Colors.grey)))
-                  : GridView.builder(
-                      padding: const EdgeInsets.all(24),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              mainAxisSpacing: 20,
-                              crossAxisSpacing: 20,
-                              childAspectRatio: 0.8),
-                      itemCount: _products.length,
-                      itemBuilder: (ctx, i) =>
-                          ProductCard(product: _products[i]),
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _error!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.grey),
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: _load,
+                    child: const Text(
+                      'Coba lagi',
+                      style: TextStyle(
+                        color: kBrandDark,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
+                  ),
+                ],
+              ),
+            )
+          : _products.isEmpty
+          ? const Center(
+              child: Text(
+                'Belum ada menu',
+                style: TextStyle(color: Colors.grey),
+              ),
+            )
+          : GridView.builder(
+              padding: const EdgeInsets.all(24),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 20,
+                crossAxisSpacing: 20,
+                childAspectRatio: 0.8,
+              ),
+              itemCount: _products.length,
+              itemBuilder: (ctx, i) => ProductCard(product: _products[i]),
+            ),
     );
   }
 }

@@ -90,8 +90,10 @@ class AuthService {
       final data = e.response?.data;
       final errors = data is Map ? data['errors'] : null;
       if (errors is Map && errors['old_password'] is List) {
-        throw ApiException((errors['old_password'] as List).first.toString(),
-            statusCode: 422);
+        throw ApiException(
+          (errors['old_password'] as List).first.toString(),
+          statusCode: 422,
+        );
       }
       throw _mapError(e);
     }
@@ -104,7 +106,10 @@ class AuthService {
     try {
       final res = await ApiClient.instance.put(
         ApiEndpoints.updateProfile,
-        data: {'name': name, 'phone': (phone == null || phone.isEmpty) ? null : phone},
+        data: {
+          'name': name,
+          'phone': (phone == null || phone.isEmpty) ? null : phone,
+        },
       );
       final data = _unwrap(res);
       if (data is! Map) throw ApiException('Respons tidak valid');
@@ -138,13 +143,19 @@ class AuthService {
     final msg = data is Map ? data['message']?.toString() : null;
     switch (status) {
       case 401:
-        return ApiException(msg ?? 'Email atau password salah', statusCode: 401);
+        return ApiException(
+          msg ?? 'Email atau password salah',
+          statusCode: 401,
+        );
       case 403:
         return ApiException(msg ?? 'Akun kamu dinonaktifkan', statusCode: 403);
       case 422:
         return ApiException(msg ?? 'Data tidak valid', statusCode: 422);
       case 429:
-        return ApiException(msg ?? 'Terlalu banyak percobaan. Coba lagi sebentar.', statusCode: 429);
+        return ApiException(
+          msg ?? 'Terlalu banyak percobaan. Coba lagi sebentar.',
+          statusCode: 429,
+        );
       default:
         return ApiException(extractApiError(e), statusCode: status);
     }
@@ -185,29 +196,29 @@ class ProductService {
 }
 
 class OrderService {
-  static List<Map<String, dynamic>> _itemsPayload(List<CartItem> cartItems) => cartItems
-      .map((i) => {
-            'menu_id': i.product.id,
-            'quantity': i.quantity,
-            if (i.condimentOptionIds.isNotEmpty)
-              'condiment_option_ids': i.condimentOptionIds,
-            if (i.note.isNotEmpty) 'notes': i.note,
-          })
-      .toList();
+  static List<Map<String, dynamic>> _itemsPayload(List<CartItem> cartItems) =>
+      cartItems
+          .map(
+            (i) => {
+              'menu_id': i.product.id,
+              'quantity': i.quantity,
+              if (i.condimentOptionIds.isNotEmpty)
+                'condiment_option_ids': i.condimentOptionIds,
+              if (i.note.isNotEmpty) 'notes': i.note,
+            },
+          )
+          .toList();
 
-  /// Server-side pricing of the cart (incl. member tier discount) without creating an order.
-  static Future<OrderQuote> quote({
-    required List<CartItem> cartItems,
-  }) async {
+  /// Server-side pricing of the cart (incl. voucher) without creating an order.
+  static Future<OrderQuote> quote({required List<CartItem> cartItems}) async {
     try {
       final res = await ApiClient.instance.post(
         ApiEndpoints.orderQuote,
-        data: {
-          'order_type': 'preorder',
-          'items': _itemsPayload(cartItems),
-        },
+        data: {'voucher_id': ?voucherId, 'items': _itemsPayload(cartItems)},
       );
-      return OrderQuote.fromJson(Map<String, dynamic>.from(_unwrap(res) as Map));
+      return OrderQuote.fromJson(
+        Map<String, dynamic>.from(_unwrap(res) as Map),
+      );
     } on DioException catch (e) {
       throw ApiException(extractApiError(e));
     }
@@ -270,7 +281,9 @@ class LoyaltyService {
   static Future<LoyaltySummary> summary() async {
     try {
       final res = await ApiClient.instance.get(ApiEndpoints.loyalty);
-      return LoyaltySummary.fromJson(Map<String, dynamic>.from(_unwrap(res) as Map));
+      return LoyaltySummary.fromJson(
+        Map<String, dynamic>.from(_unwrap(res) as Map),
+      );
     } on DioException catch (e) {
       throw ApiException(extractApiError(e));
     }
@@ -283,6 +296,31 @@ class LoyaltyService {
           .whereType<Map>()
           .map((m) => PointHistory.fromJson(Map<String, dynamic>.from(m)))
           .toList();
+    } on DioException catch (e) {
+      throw ApiException(extractApiError(e));
+    }
+  }
+
+  static Future<List<UserVoucher>> vouchers() async {
+    try {
+      final res = await ApiClient.instance.get(ApiEndpoints.loyaltyVouchers);
+      return ((_unwrap(res) as List?) ?? const [])
+          .whereType<Map>()
+          .map((m) => UserVoucher.fromJson(Map<String, dynamic>.from(m)))
+          .toList();
+    } on DioException catch (e) {
+      throw ApiException(extractApiError(e));
+    }
+  }
+
+  static Future<UserVoucher> redeem(int rewardId) async {
+    try {
+      final res = await ApiClient.instance.post(
+        ApiEndpoints.redeemReward(rewardId),
+      );
+      return UserVoucher.fromJson(
+        Map<String, dynamic>.from(_unwrap(res) as Map),
+      );
     } on DioException catch (e) {
       throw ApiException(extractApiError(e));
     }
@@ -304,7 +342,9 @@ class NotificationService {
 
   static Future<int> unreadCount() async {
     try {
-      final res = await ApiClient.instance.get(ApiEndpoints.notificationsUnread);
+      final res = await ApiClient.instance.get(
+        ApiEndpoints.notificationsUnread,
+      );
       final data = _unwrap(res);
       return data is Map ? (data['unread_count'] as num?)?.toInt() ?? 0 : 0;
     } on DioException catch (e) {
@@ -343,11 +383,11 @@ class SupportMessage {
   final DateTime? createdAt;
 
   factory SupportMessage.fromJson(Map<String, dynamic> j) => SupportMessage(
-        id: (j['id'] as num).toInt(),
-        fromCustomer: j['from_customer'] == true || j['from_customer'] == 1,
-        body: j['body']?.toString() ?? '',
-        createdAt: DateTime.tryParse(j['created_at']?.toString() ?? '')?.toLocal(),
-      );
+    id: (j['id'] as num).toInt(),
+    fromCustomer: j['from_customer'] == true || j['from_customer'] == 1,
+    body: j['body']?.toString() ?? '',
+    createdAt: DateTime.tryParse(j['created_at']?.toString() ?? '')?.toLocal(),
+  );
 }
 
 class SupportService {
@@ -407,14 +447,14 @@ class StoreInfo {
   }
 
   factory StoreInfo.fromJson(Map<String, dynamic> j) => StoreInfo(
-        storeName: _s(j['store_name']) ?? 'Konco Space',
-        address: _s(j['address']),
-        phone: _s(j['phone']),
-        whatsapp: _s(j['whatsapp']),
-        email: _s(j['email']),
-        instagram: _s(j['instagram']),
-        openingHours: _s(j['opening_hours']),
-      );
+    storeName: _s(j['store_name']) ?? 'Konco Space',
+    address: _s(j['address']),
+    phone: _s(j['phone']),
+    whatsapp: _s(j['whatsapp']),
+    email: _s(j['email']),
+    instagram: _s(j['instagram']),
+    openingHours: _s(j['opening_hours']),
+  );
 }
 
 class FaqItem {
@@ -423,9 +463,9 @@ class FaqItem {
   final String answer;
 
   factory FaqItem.fromJson(Map<String, dynamic> j) => FaqItem(
-        question: j['question']?.toString() ?? '',
-        answer: j['answer']?.toString() ?? '',
-      );
+    question: j['question']?.toString() ?? '',
+    answer: j['answer']?.toString() ?? '',
+  );
 }
 
 class AppInfo {
@@ -443,7 +483,9 @@ class AppInfoService {
       );
       final data = Map<String, dynamic>.from(_unwrap(res) as Map);
       return AppInfo(
-        store: StoreInfo.fromJson(Map<String, dynamic>.from(data['store'] as Map? ?? const {})),
+        store: StoreInfo.fromJson(
+          Map<String, dynamic>.from(data['store'] as Map? ?? const {}),
+        ),
         faqs: ((data['faqs'] as List?) ?? const [])
             .whereType<Map>()
             .map((m) => FaqItem.fromJson(Map<String, dynamic>.from(m)))
