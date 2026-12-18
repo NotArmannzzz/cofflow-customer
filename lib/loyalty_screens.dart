@@ -16,11 +16,15 @@ String _shortDate(DateTime? d) {
   return '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
 }
 
-String _rewardBenefit(PointReward r) {
-  final main = r.type == 'percentage'
-      ? 'Diskon ${r.value.round()}%${r.maxDiscount != null ? ' (maks ${_rupiah(r.maxDiscount!)})' : ''}'
-      : 'Potongan ${_rupiah(r.value)}';
-  return r.minOrder > 0 ? '$main · min. belanja ${_rupiah(r.minOrder)}' : main;
+/// "10" for 10.0, "7.5" for 7.5.
+String _pct(double v) =>
+    v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1);
+
+/// "Potongan 10% setiap transaksi (maks Rp20.000)" or null when the tier has none.
+String? _tierDiscountText(double percent, double? maxDiscount) {
+  if (percent <= 0) return null;
+  final cap = maxDiscount != null && maxDiscount > 0 ? ' (maks ${_rupiah(maxDiscount)})' : '';
+  return 'Potongan ${_pct(percent)}% setiap transaksi$cap';
 }
 
 const Map<String, Color> _tierColors = {
@@ -30,7 +34,7 @@ const Map<String, Color> _tierColors = {
 };
 
 // ─────────────────────────────────────────────────────────
-// LOYALTY — saldo poin, tier, benefit, tukar reward, voucher, riwayat
+// LOYALTY — poin (indikator tier), tier, potongan & benefit, riwayat
 // ─────────────────────────────────────────────────────────
 class LoyaltyScreen extends StatefulWidget {
   const LoyaltyScreen({super.key});
@@ -40,13 +44,9 @@ class LoyaltyScreen extends StatefulWidget {
 
 class _LoyaltyScreenState extends State<LoyaltyScreen> {
   LoyaltySummary? _summary;
-  List<PointReward> _rewards = [];
-  List<UserVoucher> _vouchers = [];
   List<PointHistory> _history = [];
   bool _loading = true;
   String? _error;
-  int _tab = 0; // 0 reward, 1 voucher, 2 riwayat
-  int? _redeemingId;
 
   @override
   void initState() {
@@ -62,16 +62,12 @@ class _LoyaltyScreenState extends State<LoyaltyScreen> {
     try {
       final results = await Future.wait([
         LoyaltyService.summary(),
-        LoyaltyService.rewards(),
-        LoyaltyService.vouchers(),
         LoyaltyService.history(),
       ]);
       if (!mounted) return;
       setState(() {
         _summary = results[0] as LoyaltySummary;
-        _rewards = results[1] as List<PointReward>;
-        _vouchers = results[2] as List<UserVoucher>;
-        _history = results[3] as List<PointHistory>;
+        _history = results[1] as List<PointHistory>;
         _loading = false;
       });
     } catch (e) {
@@ -81,41 +77,6 @@ class _LoyaltyScreenState extends State<LoyaltyScreen> {
           _loading = false;
         });
       }
-    }
-  }
-
-  Future<void> _redeem(PointReward r) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Tukar poin?'),
-        content: Text(
-            'Tukar ${r.pointsCost} poin dengan "${r.name}"?\n\n${_rewardBenefit(r)}'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Tukar',
-                  style: TextStyle(fontWeight: FontWeight.bold, color: kBrandDark))),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-
-    setState(() => _redeemingId = r.id);
-    try {
-      final v = await LoyaltyService.redeem(r.id);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Berhasil! Voucher ${v.name} (${v.code}) ada di tab Voucher Saya')));
-      setState(() => _tab = 1);
-      await _load();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-    } finally {
-      if (mounted) setState(() => _redeemingId = null);
     }
   }
 
@@ -149,7 +110,7 @@ class _LoyaltyScreenState extends State<LoyaltyScreen> {
                           if (!_summary!.enabled) ...[
                             const SizedBox(height: 12),
                             const Text(
-                                'Program poin sedang tidak aktif. Poin tidak bertambah dan reward tidak bisa ditukar sementara.',
+                                'Program member sedang tidak aktif. Poin tidak bertambah dan potongan member tidak berlaku sementara.',
                                 style: TextStyle(color: Colors.redAccent, fontSize: 12)),
                           ],
                           const SizedBox(height: 28),
@@ -159,13 +120,9 @@ class _LoyaltyScreenState extends State<LoyaltyScreen> {
                           const SizedBox(height: 16),
                           _howToEarn(_summary!),
                           const SizedBox(height: 28),
-                          _tabs(),
-                          const SizedBox(height: 16),
-                          ...switch (_tab) {
-                            0 => _rewardList(),
-                            1 => _voucherList(),
-                            _ => _historyList(),
-                          },
+                          _sectionTitle('Riwayat Poin'),
+                          const SizedBox(height: 12),
+                          ..._historyList(),
                         ],
                       ),
                     ),
@@ -180,6 +137,7 @@ class _LoyaltyScreenState extends State<LoyaltyScreen> {
 
   Widget _memberCard(LoyaltySummary s) {
     final tierColor = _tierColors[s.tier] ?? kBrandAccent;
+    final discount = _tierDiscountText(s.discountPercent, s.maxDiscount);
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(color: kBrandDark, borderRadius: BorderRadius.circular(28)),
@@ -204,7 +162,7 @@ class _LoyaltyScreenState extends State<LoyaltyScreen> {
           ),
         ]),
         const SizedBox(height: 20),
-        const Text('SALDO POIN',
+        const Text('POIN',
             style: TextStyle(
                 color: Colors.white54,
                 fontSize: 10,
@@ -212,7 +170,7 @@ class _LoyaltyScreenState extends State<LoyaltyScreen> {
                 letterSpacing: 2)),
         const SizedBox(height: 4),
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text('${s.pointsBalance}',
+          Text('${s.points}',
               style: GoogleFonts.plusJakartaSans(
                   color: Colors.white, fontSize: 44, fontWeight: FontWeight.bold, height: 1)),
           const SizedBox(width: 8),
@@ -221,9 +179,24 @@ class _LoyaltyScreenState extends State<LoyaltyScreen> {
             child: Text('poin', style: TextStyle(color: Colors.white70)),
           ),
         ]),
-        const SizedBox(height: 4),
-        Text('Total poin yang pernah didapat: ${s.lifetimePoints}',
-            style: const TextStyle(color: Colors.white54, fontSize: 11)),
+        if (discount != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+                color: kBrandAccent.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(12)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(LucideIcons.badgePercent, size: 16, color: kBrandAccent),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text('$discount — otomatis di checkout',
+                    style: const TextStyle(
+                        color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+              ),
+            ]),
+          ),
+        ],
         const SizedBox(height: 20),
         ClipRRect(
           borderRadius: BorderRadius.circular(100),
@@ -246,16 +219,14 @@ class _LoyaltyScreenState extends State<LoyaltyScreen> {
 
   Widget _tierTile(TierThreshold t) {
     final current = _summary!.tier == t.tier;
-    final reached = _summary!.lifetimePoints >= t.threshold;
+    final reached = _summary!.points >= t.threshold;
     final color = _tierColors[t.tier] ?? kBrandAccent;
-    final exclusive = _rewards.where((r) => r.minTier == t.tier).toList();
+    final discount = _tierDiscountText(t.discountPercent, t.maxDiscount);
 
     final benefits = <String>[
       if (t.tier == 'bronze') 'Dapat poin dari setiap pesanan lewat aplikasi',
-      if (t.tier != 'bronze')
-        'Semua benefit ${kTierLabels[_prevTier(t.tier)] ?? ''}',
-      ...exclusive.map((r) => 'Bisa tukar: ${r.name} (${r.pointsCost} poin)'),
-      if (exclusive.isEmpty && t.tier != 'bronze') 'Akses reward khusus level ${kTierLabels[t.tier]}',
+      ?discount,
+      ...t.benefits,
     ];
 
     return Container(
@@ -293,12 +264,12 @@ class _LoyaltyScreenState extends State<LoyaltyScreen> {
                           color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold)),
                 ),
             ]),
-            Text(
-                t.threshold == 0
-                    ? 'Otomatis saat daftar'
-                    : 'Total poin didapat ≥ ${t.threshold}',
+            Text(t.threshold == 0 ? 'Otomatis saat daftar' : 'Poin ≥ ${t.threshold}',
                 style: const TextStyle(color: Colors.grey, fontSize: 11)),
             const SizedBox(height: 8),
+            if (benefits.isEmpty)
+              const Text('Belum ada benefit',
+                  style: TextStyle(fontSize: 12, color: Colors.grey)),
             ...benefits.map((b) => Padding(
                   padding: const EdgeInsets.only(bottom: 3),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -318,11 +289,6 @@ class _LoyaltyScreenState extends State<LoyaltyScreen> {
     );
   }
 
-  String _prevTier(String tier) => switch (tier) {
-        'gold' => 'silver',
-        _ => 'bronze',
-      };
-
   Widget _howToEarn(LoyaltySummary s) => Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -332,213 +298,26 @@ class _LoyaltyScreenState extends State<LoyaltyScreen> {
           const Row(children: [
             Icon(LucideIcons.info, size: 16, color: kBrandDark),
             SizedBox(width: 8),
-            Text('Cara dapat poin',
+            Text('Cara kerja poin',
                 style: TextStyle(fontWeight: FontWeight.bold, color: kBrandDark)),
           ]),
           const SizedBox(height: 8),
           Text(
             '• Setiap 1 menu seharga ≥ ${_rupiah(s.minItemPrice)} = 1 poin (cek label "+poin" di menu).\n'
             '• Poin masuk saat pesanan berstatus Selesai.\n'
-            '• Level naik berdasarkan total poin yang pernah didapat, jadi menukar poin tidak menurunkan level.',
+            '• Poin tidak ditukar, tapi menentukan level member kamu.\n'
+            '• Potongan member otomatis dipakai di checkout aplikasi. Tidak bisa digabung dengan kode promo: yang lebih besar yang dipakai.\n'
+            '• Benefit lain (mis. kue ulang tahun) diberikan langsung oleh staf di outlet.',
             style: const TextStyle(fontSize: 12, height: 1.6, color: kBrandDark),
           ),
         ]),
       );
-
-  Widget _tabs() {
-    const labels = ['Tukar Poin', 'Voucher Saya', 'Riwayat'];
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: kBrandMuted, borderRadius: BorderRadius.circular(100)),
-      child: Row(
-        children: List.generate(labels.length, (i) {
-          final active = _tab == i;
-          return Expanded(
-            child: GestureDetector(
-              onTap: () => setState(() => _tab = i),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                decoration: BoxDecoration(
-                    color: active ? kBrandDark : Colors.transparent,
-                    borderRadius: BorderRadius.circular(100)),
-                alignment: Alignment.center,
-                child: Text(labels[i],
-                    style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: active ? Colors.white : Colors.grey)),
-              ),
-            ),
-          );
-        }),
-      ),
-    );
-  }
 
   Widget _empty(String text) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 32),
         child: Text(text,
             textAlign: TextAlign.center, style: const TextStyle(color: Colors.grey)),
       );
-
-  List<Widget> _rewardList() {
-    if (_rewards.isEmpty) return [_empty('Belum ada reward yang bisa ditukar')];
-    final balance = _summary!.pointsBalance;
-    return _rewards.map((r) {
-      final busy = _redeemingId == r.id;
-      final String? blocker = r.soldOut
-          ? 'Kuota habis'
-          : r.tierLocked
-              ? 'Khusus ${kTierLabels[r.minTier] ?? r.minTier}'
-              : balance < r.pointsCost
-                  ? 'Kurang ${r.pointsCost - balance} poin'
-                  : null;
-      return Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0xFFF1F1F1))),
-        child: Row(children: [
-          Container(
-            width: 56,
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            decoration: BoxDecoration(
-                color: kBrandAccent.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(14)),
-            child: Column(children: [
-              Text('${r.pointsCost}',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 18, color: kBrandDark)),
-              const Text('poin', style: TextStyle(fontSize: 9, color: kBrandDark)),
-            ]),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(r.name,
-                  style: const TextStyle(fontWeight: FontWeight.bold, color: kBrandDark)),
-              const SizedBox(height: 2),
-              Text(_rewardBenefit(r),
-                  style: const TextStyle(fontSize: 11, color: Colors.grey)),
-              if (r.description.isNotEmpty)
-                Text(r.description,
-                    style: const TextStyle(fontSize: 11, color: Colors.grey)),
-              if (r.minTier != 'bronze')
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text('Level ${kTierLabels[r.minTier]} ke atas',
-                      style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: _tierColors[r.minTier] ?? kBrandAccent)),
-                ),
-            ]),
-          ),
-          const SizedBox(width: 8),
-          blocker != null
-              ? SizedBox(
-                  width: 72,
-                  child: Text(blocker,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          fontSize: 10, color: Colors.grey, fontWeight: FontWeight.bold)),
-                )
-              : ElevatedButton(
-                  onPressed: busy || _redeemingId != null ? null : () => _redeem(r),
-                  style: ElevatedButton.styleFrom(
-                      backgroundColor: kBrandDark,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(100))),
-                  child: busy
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white))
-                      : const Text('TUKAR',
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                ),
-        ]),
-      );
-    }).toList();
-  }
-
-  List<Widget> _voucherList() {
-    if (_vouchers.isEmpty) {
-      return [_empty('Belum punya voucher.\nTukar poinmu di tab "Tukar Poin".')];
-    }
-    const statusLabel = {
-      'available': ('Bisa dipakai', Colors.green),
-      'used': ('Sudah dipakai', Colors.grey),
-      'expired': ('Kedaluwarsa', Colors.redAccent),
-    };
-    return _vouchers.map((v) {
-      final (label, color) = statusLabel[v.status] ?? (v.status, Colors.grey);
-      final active = v.status == 'available';
-      return Opacity(
-        opacity: active ? 1 : 0.55,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                  color: active ? kBrandAccent : const Color(0xFFF1F1F1))),
-          child: Row(children: [
-            const Icon(LucideIcons.ticket, color: kBrandDark),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(v.name,
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: kBrandDark)),
-                Text('Kode: ${v.code}',
-                    style: const TextStyle(
-                        fontSize: 11, fontFamily: 'monospace', color: kBrandDark)),
-                if (v.minOrder > 0)
-                  Text('Min. belanja ${_rupiah(v.minOrder)}',
-                      style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                if (v.expiresAt != null)
-                  Text('Berlaku s/d ${_shortDate(v.expiresAt)}',
-                      style: const TextStyle(fontSize: 11, color: Colors.grey)),
-              ]),
-            ),
-            active
-                ? ElevatedButton(
-                    onPressed: () => _useVoucher(v),
-                    style: ElevatedButton.styleFrom(
-                        backgroundColor: kBrandDark,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(100))),
-                    child: Text(
-                        AppState.selectedVoucher?.id == v.id ? 'DIPILIH' : 'PAKAI',
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                  )
-                : Text(label,
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: color)),
-          ]),
-        ),
-      );
-    }).toList();
-  }
-
-  void _useVoucher(UserVoucher v) {
-    final messenger = ScaffoldMessenger.of(context);
-    AppState.selectedVoucher = v;
-    Navigator.of(context).popUntil((r) => r.isFirst);
-    AppState.changeTab(2);
-    messenger.showSnackBar(SnackBar(
-        content: Text(AppState.cart.isEmpty
-            ? 'Voucher ${v.name} dipilih. Tambahkan menu ke keranjang lalu checkout.'
-            : 'Voucher ${v.name} dipakai di keranjang')));
-  }
 
   List<Widget> _historyList() {
     if (_history.isEmpty) {
@@ -554,14 +333,8 @@ class _LoyaltyScreenState extends State<LoyaltyScreen> {
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: const Color(0xFFF1F1F1))),
         child: Row(children: [
-          Icon(
-              h.type == 'redeem'
-                  ? LucideIcons.gift
-                  : h.type == 'adjust'
-                      ? LucideIcons.slidersHorizontal
-                      : LucideIcons.plusCircle,
-              size: 18,
-              color: plus ? Colors.green : Colors.redAccent),
+          Icon(h.type == 'adjust' ? LucideIcons.slidersHorizontal : LucideIcons.plusCircle,
+              size: 18, color: plus ? Colors.green : Colors.redAccent),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -769,143 +542,5 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ),
       ]),
     );
-  }
-}
-
-// ─────────────────────────────────────────────────────────
-// VOUCHER PICKER — dipakai di keranjang
-// ─────────────────────────────────────────────────────────
-class _VoucherPick {
-  const _VoucherPick(this.voucher);
-  final UserVoucher? voucher; // null = tanpa voucher
-}
-
-class VoucherPickerSheet extends StatefulWidget {
-  const VoucherPickerSheet({super.key, this.selectedId});
-  final int? selectedId;
-  @override
-  State<VoucherPickerSheet> createState() => _VoucherPickerSheetState();
-}
-
-class _VoucherPickerSheetState extends State<VoucherPickerSheet> {
-  List<UserVoucher>? _items;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final all = await LoyaltyService.vouchers();
-      if (!mounted) return;
-      setState(() => _items = all.where((v) => v.status == 'available').toList());
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.75),
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-      decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-                color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
-        const SizedBox(height: 20),
-        const Align(
-            alignment: Alignment.centerLeft,
-            child: Text('Voucher Poin',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
-        const SizedBox(height: 16),
-        Flexible(child: _body()),
-        const SizedBox(height: 12),
-        TextButton.icon(
-          onPressed: () {
-            Navigator.pop(context);
-            Navigator.push(
-                context, MaterialPageRoute(builder: (_) => const LoyaltyScreen()));
-          },
-          icon: const Icon(LucideIcons.gift, size: 16, color: kBrandDark),
-          label: const Text('Tukar poin jadi voucher',
-              style: TextStyle(color: kBrandDark, fontWeight: FontWeight.bold)),
-        ),
-      ]),
-    );
-  }
-
-  Widget _body() {
-    if (_error != null) {
-      return Text(_error!, style: const TextStyle(color: Colors.grey));
-    }
-    if (_items == null) {
-      return const Padding(
-          padding: EdgeInsets.all(24),
-          child: CircularProgressIndicator(color: kBrandDark));
-    }
-    if (_items!.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 24),
-        child: Text('Kamu belum punya voucher yang bisa dipakai.',
-            textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)),
-      );
-    }
-    return ListView(shrinkWrap: true, children: [
-      if (widget.selectedId != null)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(LucideIcons.ban, color: Colors.grey),
-          title: const Text('Tanpa voucher'),
-          onTap: () => Navigator.pop(context, const _VoucherPick(null)),
-        ),
-      ..._items!.map((v) {
-        final selected = v.id == widget.selectedId;
-        final benefit = v.type == 'percentage'
-            ? 'Diskon ${v.value.round()}%${v.maxDiscount != null ? ' (maks ${_rupiah(v.maxDiscount!)})' : ''}'
-            : 'Potongan ${_rupiah(v.value)}';
-        return GestureDetector(
-          onTap: () => Navigator.pop(context, _VoucherPick(v)),
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-                color: selected ? kBrandAccent.withValues(alpha: 0.12) : Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                    color: selected ? kBrandAccent : const Color(0xFFF1F1F1),
-                    width: selected ? 2 : 1)),
-            child: Row(children: [
-              const Icon(LucideIcons.ticket, color: kBrandDark),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(v.name,
-                      style: const TextStyle(fontWeight: FontWeight.bold, color: kBrandDark)),
-                  Text(
-                      v.minOrder > 0
-                          ? '$benefit · min. belanja ${_rupiah(v.minOrder)}'
-                          : benefit,
-                      style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                  if (v.expiresAt != null)
-                    Text('Berlaku s/d ${_shortDate(v.expiresAt)}',
-                        style: const TextStyle(fontSize: 10, color: Colors.grey)),
-                ]),
-              ),
-              Icon(selected ? LucideIcons.circleCheck : LucideIcons.circle,
-                  color: selected ? kBrandDark : Colors.grey.shade300),
-            ]),
-          ),
-        );
-      }),
-    ]);
   }
 }

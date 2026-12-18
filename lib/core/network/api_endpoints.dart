@@ -27,9 +27,6 @@ class ApiEndpoints {
   // Loyalty / membership
   static const String loyalty = '/loyalty';
   static const String loyaltyHistory = '/loyalty/history';
-  static const String loyaltyRewards = '/loyalty/rewards';
-  static String redeemReward(int id) => '/loyalty/rewards/$id/redeem';
-  static const String loyaltyVouchers = '/loyalty/vouchers';
 
   // Notifications
   static const String notifications = '/notifications';

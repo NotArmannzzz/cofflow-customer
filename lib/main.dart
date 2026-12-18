@@ -320,9 +320,6 @@ class AppState {
 
   static List<CartItem> cart = [];
 
-  /// Point voucher chosen for the next checkout.
-  static UserVoucher? selectedVoucher;
-
   /// Semua order yang masih aktif (pending / processing / ready).
   /// Diganti dari single `currentOrder` agar bisa lacak banyak order sekaligus.
   static List<Order> activeOrders = [];
@@ -359,11 +356,9 @@ class AppState {
       cartItems: List.from(cart),
       paymentMethod: paymentMethod,
       paymentChannel: paymentChannel,
-      voucherId: selectedVoucher?.id,
     );
     activeOrders.add(order);
     cart = [];
-    selectedVoucher = null;
     return order;
   }
 
@@ -2075,7 +2070,6 @@ class CartScreen extends StatefulWidget {
 class _CartScreenState extends State<CartScreen> {
   bool _placing = false;
   OrderQuote? _quote;
-  String? _voucherError;
   int _quoteSeq = 0;
 
   @override
@@ -2084,34 +2078,21 @@ class _CartScreenState extends State<CartScreen> {
     _refreshQuote();
   }
 
-  /// Re-prices the cart on the server while a voucher is selected, so the
-  /// shown discount and min. order check match what checkout will charge.
+  /// Re-prices the cart on the server so the shown member (tier) discount and
+  /// total match what checkout will charge. On failure the local subtotal is shown.
   Future<void> _refreshQuote() async {
-    final voucher = AppState.selectedVoucher;
-    if (voucher == null || AppState.cart.isEmpty) {
-      if (_quote != null || _voucherError != null) {
-        setState(() {
-          _quote = null;
-          _voucherError = null;
-        });
-      }
+    if (AppState.cart.isEmpty) {
+      if (_quote != null) setState(() => _quote = null);
       return;
     }
     final seq = ++_quoteSeq;
     try {
-      final q = await OrderService.quote(
-          cartItems: List.from(AppState.cart), voucherId: voucher.id);
+      final q = await OrderService.quote(cartItems: List.from(AppState.cart));
       if (!mounted || seq != _quoteSeq) return;
-      setState(() {
-        _quote = q;
-        _voucherError = null;
-      });
-    } on ApiException catch (e) {
+      setState(() => _quote = q);
+    } on ApiException {
       if (!mounted || seq != _quoteSeq) return;
-      setState(() {
-        _quote = null;
-        _voucherError = e.message;
-      });
+      setState(() => _quote = null);
     }
   }
 
@@ -2120,24 +2101,7 @@ class _CartScreenState extends State<CartScreen> {
     _refreshQuote();
   }
 
-  Future<void> _pickVoucher() async {
-    final picked = await showModalBottomSheet<_VoucherPick>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) => VoucherPickerSheet(selectedId: AppState.selectedVoucher?.id),
-    );
-    if (picked == null || !mounted) return;
-    setState(() => AppState.selectedVoucher = picked.voucher);
-    _refreshQuote();
-  }
-
   Future<void> _checkout() async {
-    if (AppState.selectedVoucher != null && _voucherError != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Voucher belum bisa dipakai: $_voucherError')));
-      return;
-    }
     final choice = await showModalBottomSheet<_PaymentChoice>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -2180,7 +2144,9 @@ class _CartScreenState extends State<CartScreen> {
     int subtotal = AppState.cart.fold(0, (s, i) => s + i.totalPrice);
     final cartPoints =
         AppState.cart.fold<int>(0, (s, i) => s + i.product.points * i.quantity);
-    final voucher = AppState.selectedVoucher;
+    final quote = _quote;
+    final tierLabel = kTierLabels[quote?.memberTier] ?? quote?.memberTier ?? '';
+    final tierPct = quote?.tierDiscountPercent;
 
     return Column(
       children: [
@@ -2315,18 +2281,19 @@ class _CartScreenState extends State<CartScreen> {
             ),
             child: Column(
               children: [
-                _voucherTile(),
-                const SizedBox(height: 16),
-                _summaryRow('SUBTOTAL', _rupiah(_quote?.subtotal ?? subtotal)),
-                if (voucher != null && _quote != null) ...[
+                _summaryRow('SUBTOTAL', _rupiah(quote?.subtotal ?? subtotal)),
+                if (quote != null && quote.tierDiscount > 0) ...[
                   const SizedBox(height: 8),
                   _summaryRow(
-                    'DISKON VOUCHER',
-                    '-${_rupiah(_quote!.voucherDiscount)}',
+                    'POTONGAN MEMBER ${tierLabel.toUpperCase()}'
+                        '${tierPct != null ? ' (${_pct(tierPct)}%)' : ''}',
+                    '-${_rupiah(quote.tierDiscount)}',
                     valueColor: Colors.green.shade700,
                   ),
+                ],
+                if (quote != null && quote.total != quote.subtotal) ...[
                   const SizedBox(height: 8),
-                  _summaryRow('TOTAL', _rupiah(_quote!.total)),
+                  _summaryRow('TOTAL', _rupiah(quote.total)),
                 ],
                 if (cartPoints > 0) ...[
                   const SizedBox(height: 8),
@@ -2382,61 +2349,6 @@ class _CartScreenState extends State<CartScreen> {
       ),
     ],
   );
-
-  Widget _voucherTile() {
-    final v = AppState.selectedVoucher;
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: _placing ? null : _pickVoucher,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                  color: _voucherError != null
-                      ? Colors.redAccent
-                      : v != null
-                          ? kBrandAccent
-                          : const Color(0xFFE6E6E3))),
-          child: Row(children: [
-            const Icon(LucideIcons.ticket, size: 20, color: kBrandDark),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(v == null ? 'Pakai voucher poin' : v.name,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.bold, color: kBrandDark, fontSize: 13)),
-                Text(
-                    _voucherError ??
-                        (v == null
-                            ? 'Tukar poin jadi voucher, lalu pakai di sini'
-                            : 'Kode ${v.code}'),
-                    style: TextStyle(
-                        fontSize: 11,
-                        color: _voucherError != null ? Colors.redAccent : Colors.grey)),
-              ]),
-            ),
-            if (v != null)
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(LucideIcons.x, size: 18),
-                onPressed: _placing
-                    ? null
-                    : () {
-                        setState(() => AppState.selectedVoucher = null);
-                        _refreshQuote();
-                      },
-              )
-            else
-              const Icon(LucideIcons.chevronRight, size: 18, color: Colors.grey),
-          ]),
-        ),
-      ),
-    );
-  }
 }
 
 // ─────────────────────────────────────────────────────────
