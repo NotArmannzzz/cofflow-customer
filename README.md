@@ -81,7 +81,7 @@ Aplikasi membaca dua format respons `/loyalty`: format dengan `lifetime_points` 
 
 - **Notifikasi**: Daftar notifikasi dan jumlah yang belum dibaca. Jumlahnya diperbarui tiap 20 detik selama beranda terbuka.
 - **Chat Bantuan**: Percakapan dengan admin lewat `/support/messages`.
-- **Info Toko & FAQ**: Diambil dari `GET /app-info` (lihat [Keterbatasan Saat Ini](#keterbatasan-saat-ini)).
+- **Info Toko & FAQ**: Diambil dari `GET /app-info` dan diisi admin di web admin (menu **Info Toko & FAQ**). Kalau gagal dimuat, Chat Bantuan tetap bisa dibuka.
 
 ---
 
@@ -226,7 +226,7 @@ Format respons standar backend:
 | `GET`   | `/auth/me`                     | Mengambil data profil pelanggan aktif                                                 |
 | `PUT`   | `/auth/change-password`        | Mengganti password & mengembalikan token baru                                         |
 | `PUT`   | `/auth/profile`                | Mengubah nama & nomor HP (**belum tersedia di backend**)                              |
-| `GET`   | `/app-info`                    | Info toko & FAQ (**belum tersedia di backend**)                                       |
+| `GET`   | `/app-info`                    | Info toko & FAQ untuk halaman Bantuan                                                 |
 | `GET`   | `/menus`                       | Mengambil seluruh katalog menu aktif                                                  |
 | `GET`   | `/categories`                  | Mengambil daftar kategori menu                                                        |
 | `POST`  | `/orders/quote`                | Menghitung subtotal, potongan, total, & estimasi poin tanpa membuat pesanan           |
@@ -291,7 +291,7 @@ APK release masih ditandatangani dengan debug key. Untuk diunggah ke Play Store,
 
 ## Keterbatasan Saat Ini
 
-- **Edit profil dan halaman info toko/FAQ** belum berfungsi karena `PUT /auth/profile` dan `GET /app-info` belum ada di backend.
+- **Edit profil** belum berfungsi karena `PUT /auth/profile` belum ada di backend.
 - **Kolom pencarian di Home** belum menyaring menu.
 - **Pesanan aktif** di tab Pesanan hanya tersimpan selama aplikasi berjalan. Setelah aplikasi ditutup, pesanan tetap bisa dilihat di riwayat pada tab Profil.
 - **Halaman pembayaran QRIS/VA** tidak bisa dibuka kembali setelah ditinggalkan.
