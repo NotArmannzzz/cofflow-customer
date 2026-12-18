@@ -286,6 +286,143 @@ class _HelpScreenState extends State<HelpScreen> {
     );
   }
 
+  Future<void> _reload() async {
+    final f = AppInfoService.fetch();
+    setState(() {
+      _future = f;
+    });
+    try {
+      await f;
+    } catch (_) {
+      // Pesan gagal sudah ditampilkan oleh FutureBuilder.
+    }
+  }
+
+  // Tidak bergantung pada /app-info, jadi chat tetap bisa dibuka saat info toko gagal dimuat.
+  Widget _chatTile() {
+    return GestureDetector(
+      onTap: () => Navigator.push(context,
+          MaterialPageRoute(builder: (_) => const SupportChatScreen())),
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+            color: kBrandAccent.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(20)),
+        child: const Row(children: [
+          Icon(LucideIcons.messageCircle, color: kBrandDark),
+          SizedBox(width: 16),
+          Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Chat dengan CS',
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: kBrandDark)),
+                  SizedBox(height: 2),
+                  Text('Tanya langsung ke tim kami',
+                      style: TextStyle(
+                          fontSize: 12, color: Colors.black54)),
+                ]),
+          ),
+          Icon(LucideIcons.chevronRight,
+              color: Colors.grey, size: 18),
+        ]),
+      ),
+    );
+  }
+
+  Widget _loadFailed() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFF1F1F1))),
+      child: Column(children: [
+        const Text('Info toko dan FAQ belum bisa dimuat',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontWeight: FontWeight.bold, color: kBrandDark)),
+        const SizedBox(height: 4),
+        const Text('Kamu tetap bisa bertanya lewat Chat dengan CS.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: Colors.black54)),
+        TextButton(onPressed: _reload, child: const Text('Coba lagi')),
+      ]),
+    );
+  }
+
+  List<Widget> _infoSections(AppInfo info) {
+    final s = info.store;
+    final contacts = [
+      if (s.openingHours != null)
+        _contactTile(LucideIcons.clock, 'Jam buka', s.openingHours),
+      if (s.address != null)
+        _contactTile(LucideIcons.mapPin, 'Alamat', s.address),
+      if (s.whatsapp != null)
+        _contactTile(LucideIcons.messageSquare, 'WhatsApp', '+${s.whatsapp}'),
+      if (s.phone != null) _contactTile(LucideIcons.phone, 'Telepon', s.phone),
+      if (s.email != null) _contactTile(LucideIcons.mail, 'Email', s.email),
+      if (s.instagram != null)
+        _contactTile(LucideIcons.atSign, 'Instagram', '@${s.instagram}'),
+    ];
+    return [
+      if (info.faqs.isNotEmpty) ...[
+        _sectionLabel('PERTANYAAN UMUM'),
+        for (final f in info.faqs)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Material(
+              color: Colors.white,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  side: const BorderSide(color: Color(0xFFF1F1F1))),
+              child: Theme(
+                data: Theme.of(context)
+                    .copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 18),
+                  childrenPadding:
+                      const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                  iconColor: kBrandDark,
+                  collapsedIconColor: Colors.grey,
+                  title: Text(f.question,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          color: kBrandDark)),
+                  expandedAlignment: Alignment.centerLeft,
+                  children: [
+                    Text(f.answer,
+                        style: const TextStyle(
+                            fontSize: 13,
+                            color: Colors.black54,
+                            height: 1.5)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 24),
+      ],
+      if (contacts.isNotEmpty) ...[
+        _sectionLabel('HUBUNGI ${s.storeName.toUpperCase()}'),
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+              color: kBrandDark, borderRadius: BorderRadius.circular(28)),
+          child: Column(children: contacts),
+        ),
+        const SizedBox(height: 16),
+        const Center(
+          child: Text('Ketuk kontak untuk menyalin',
+              style: TextStyle(fontSize: 11, color: Colors.grey)),
+        ),
+      ],
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -293,132 +430,30 @@ class _HelpScreenState extends State<HelpScreen> {
       body: Column(children: [
         const _SubPageHeader(title: 'bantuan.'),
         Expanded(
-          child: FutureBuilder<AppInfo>(
-            future: _future,
-            builder: (ctx, snap) {
-              if (snap.connectionState != ConnectionState.done) {
-                return const Center(
-                    child: CircularProgressIndicator(color: kBrandDark));
-              }
-              if (snap.hasError) {
-                return Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(snap.error.toString(),
-                        style: const TextStyle(color: Colors.grey)),
-                    TextButton(
-                        onPressed: () =>
-                            setState(() => _future = AppInfoService.fetch()),
-                        child: const Text('Coba lagi')),
-                  ]),
-                );
-              }
-              final info = snap.data!;
-              final s = info.store;
-              return RefreshIndicator(
-                color: kBrandDark,
-                onRefresh: () async {
-                  final f = AppInfoService.fetch();
-                  setState(() => _future = f);
-                  await f;
-                },
-                child: ListView(padding: const EdgeInsets.all(24), children: [
-                  GestureDetector(
-                    onTap: () => Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => const SupportChatScreen())),
-                    child: Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                          color: kBrandAccent.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(20)),
-                      child: const Row(children: [
-                        Icon(LucideIcons.messageCircle, color: kBrandDark),
-                        SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Chat dengan CS',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: kBrandDark)),
-                                SizedBox(height: 2),
-                                Text('Tanya langsung ke tim kami',
-                                    style: TextStyle(
-                                        fontSize: 12, color: Colors.black54)),
-                              ]),
-                        ),
-                        Icon(LucideIcons.chevronRight,
-                            color: Colors.grey, size: 18),
-                      ]),
-                    ),
-                  ),
+          child: RefreshIndicator(
+            color: kBrandDark,
+            onRefresh: _reload,
+            child: FutureBuilder<AppInfo>(
+              future: _future,
+              builder: (ctx, snap) => ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(24),
+                children: [
+                  _chatTile(),
                   const SizedBox(height: 24),
-                  _sectionLabel('PERTANYAAN UMUM'),
-                  if (info.faqs.isEmpty)
+                  if (snap.connectionState != ConnectionState.done)
                     const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      child: Text('Belum ada FAQ',
-                          style: TextStyle(color: Colors.grey)),
-                    ),
-                  for (final f in info.faqs)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: const Color(0xFFF1F1F1))),
-                      child: Theme(
-                        data: Theme.of(context)
-                            .copyWith(dividerColor: Colors.transparent),
-                        child: ExpansionTile(
-                          tilePadding: const EdgeInsets.symmetric(horizontal: 18),
-                          childrenPadding:
-                              const EdgeInsets.fromLTRB(18, 0, 18, 16),
-                          iconColor: kBrandDark,
-                          collapsedIconColor: Colors.grey,
-                          title: Text(f.question,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                  color: kBrandDark)),
-                          expandedAlignment: Alignment.centerLeft,
-                          children: [
-                            Text(f.answer,
-                                style: const TextStyle(
-                                    fontSize: 13,
-                                    color: Colors.black54,
-                                    height: 1.5)),
-                          ],
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 24),
-                  _sectionLabel('HUBUNGI ${s.storeName.toUpperCase()}'),
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                        color: kBrandDark,
-                        borderRadius: BorderRadius.circular(28)),
-                    child: Column(children: [
-                      _contactTile(LucideIcons.clock, 'Jam buka', s.openingHours),
-                      _contactTile(LucideIcons.mapPin, 'Alamat', s.address),
-                      _contactTile(LucideIcons.messageSquare, 'WhatsApp',
-                          s.whatsapp == null ? null : '+${s.whatsapp}',
-                          copyValue: s.whatsapp),
-                      _contactTile(LucideIcons.phone, 'Telepon', s.phone),
-                      _contactTile(LucideIcons.mail, 'Email', s.email),
-                      _contactTile(LucideIcons.atSign, 'Instagram',
-                          s.instagram == null ? null : '@${s.instagram}'),
-                    ]),
-                  ),
-                  const SizedBox(height: 16),
-                  const Center(
-                    child: Text('Ketuk kontak untuk menyalin',
-                        style: TextStyle(fontSize: 11, color: Colors.grey)),
-                  ),
-                ]),
-              );
-            },
+                      padding: EdgeInsets.symmetric(vertical: 32),
+                      child: Center(
+                          child: CircularProgressIndicator(color: kBrandDark)),
+                    )
+                  else if (snap.hasError)
+                    _loadFailed()
+                  else
+                    ..._infoSections(snap.data!),
+                ],
+              ),
+            ),
           ),
         ),
       ]),
