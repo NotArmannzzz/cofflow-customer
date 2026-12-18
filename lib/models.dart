@@ -273,6 +273,13 @@ const Map<String, String> kTierLabels = {
   'gold': 'Gold',
 };
 
+/// Known tiers use their lowercase key; tiers named by the admin stay as is.
+String _tierKey(Object? value) {
+  final name = value?.toString() ?? '';
+  final key = name.toLowerCase();
+  return kTierLabels.containsKey(key) ? key : name;
+}
+
 class TierBenefit {
   const TierBenefit({required this.title, required this.description});
 
@@ -299,7 +306,7 @@ class TierThreshold {
   final List<TierBenefit> benefits;
 
   factory TierThreshold.fromJson(Map<String, dynamic> json) => TierThreshold(
-        json['tier']?.toString() ?? '',
+        _tierKey(json['tier'] ?? json['name']),
         parseInt(json['threshold']),
         discountPercent: parseDouble(json['discount_percent']),
         benefits: (json['benefits'] as List? ?? const [])
@@ -344,9 +351,9 @@ class LoyaltySummary {
 
   factory LoyaltySummary.fromJson(Map<String, dynamic> j) => LoyaltySummary(
         enabled: parseBool(j['enabled'], fallback: true),
-        lifetimePoints: parseInt(j['lifetime_points']),
-        tier: j['tier']?.toString() ?? 'bronze',
-        nextTier: j['next_tier']?.toString(),
+        lifetimePoints: parseInt(j['lifetime_points'] ?? j['points']),
+        tier: _tierKey(j['tier'] ?? 'bronze'),
+        nextTier: j['next_tier'] == null ? null : _tierKey(j['next_tier']),
         nextTierAt: j['next_tier_at'] == null ? null : parseInt(j['next_tier_at']),
         pointsToNextTier: parseInt(j['points_to_next_tier']),
         minItemPrice: parseDouble(j['min_item_price']).round(),

@@ -16,10 +16,15 @@ Aplikasi ini berkomunikasi langsung dengan backend Laravel melalui REST API meng
 - **Login**: Masuk dengan email dan password.
 - **Session Persistence**: Token Sanctum dan profil pengguna tersimpan aman di perangkat via `flutter_secure_storage`.
 - **Auto-Logout (401 Interceptor)**: Jika sesi kedaluwarsa atau token tidak valid, aplikasi otomatis membersihkan penyimpanan lokal dan mengarahkan kembali ke halaman Login.
+- **Ganti Password**: Mengubah password lewat `PUT /auth/change-password`. Token lama dicabut dan diganti token baru.
+- **Edit Profil**: Mengubah nama dan nomor HP lewat `PUT /auth/profile` (lihat [Keterbatasan Saat Ini](#keterbatasan-saat-ini)).
 - **Logout**: Memutus sesi aktif via API (`POST /auth/logout`) dan membersihkan data lokal.
 
-### 2. Katalog & Eksplorasi Menu
+### 2. Beranda, Katalog & Eksplorasi Menu
 
+- **Kartu Member**: Tampil di bawah filter kategori. Isinya mengikuti akun customer: level, jumlah poin, sisa poin ke level berikutnya, dan potongan yang didapat. Ketuk kartu untuk membuka halaman poin.
+  - Data belum termuat atau gagal dimuat: kartu menampilkan ajakan umum.
+  - Program poin dimatikan admin: kartu disembunyikan.
 - **Filter Kategori Dinamis**: Mengambil daftar kategori secara real-time dari `GET /categories` dengan opsi default "Semua".
 - **Katalog Menu**: Menampilkan grid produk dari `GET /menus` beserta foto, harga, dan deskripsi singkat.
 - **Lihat Semua**: Tombol "Lihat Semua" di Home membuka layar `AllProductsScreen` yang menampilkan seluruh menu (kategori "Semua") dalam grid penuh. Produk yang diketuk tetap membuka layar detail.
@@ -35,6 +40,7 @@ Aplikasi ini berkomunikasi langsung dengan backend Laravel melalui REST API meng
 
 - Manajemen item: Tambah/kurang kuantitas atau hapus item.
 - Kalkulasi harga dinamis: `unitPrice` dihitung dari harga dasar produk ditambah seluruh `additional_price` condiment yang dipilih. Subtotal dan total dihitung secara real-time.
+- Hitungan server: `POST /orders/quote` mengembalikan subtotal, potongan membership, total, dan poin yang akan didapat. Harga akhir selalu ditentukan server.
 - Identifikasi unik: Baris keranjang membedakan kombinasi condiment yang berbeda untuk produk yang sama.
 - Navigasi cepat ke lembar pemilihan metode pembayaran.
 
@@ -44,7 +50,7 @@ Mendukung 3 metode pembayaran utama:
 
 - **Cash (Tunai)**: Pemesanan langsung masuk ke antrean, pembayaran diselesaikan di kasir fisik.
 - **QRIS Dinamis**: Menampilkan kode QR (`qr_code_url` dari Midtrans) dengan mekanisme **auto-polling status setiap 4 detik**.
-- **Virtual Account (VA)**: Pilihan bank transfer (**BCA**, **BNI**, **BRI**, **Mandiri**) lengkap dengan nomor VA, tombol salin ke clipboard, dan auto-polling status.
+- **Virtual Account (VA)**: Pilihan bank transfer (**BCA**, **BNI**, **BRI**, **Mandiri**) lengkap dengan nomor VA yang teksnya bisa dipilih untuk disalin, dan auto-polling status.
 
 ### 6. Pelacakan Pesanan (Order Tracking)
 
@@ -58,6 +64,24 @@ Mendukung 3 metode pembayaran utama:
 
 - **Informasi Pengguna**: Menampilkan nama, email, nomor telepon, dan tanggal bergabung dari `GET /auth/me`.
 - **Riwayat Transaksi**: Daftar seluruh pesanan sebelumnya yang ditarik dari `GET /orders`.
+
+### 8. Membership & Poin
+
+Aturan mengikuti pengaturan di web admin (menu **Membership**):
+
+- **Poin otomatis**: Poin masuk saat pesanan dari aplikasi berstatus `completed`. Tidak ada klaim, tukar poin, atau voucher.
+- **Jumlah poin**: Umumnya 1 poin per item yang harga menunya minimal `min_item_price` (default Rp10.000). Admin bisa mengatur poin per menu, dan nilainya tampil sebagai label "+poin".
+- **Level (tier)**: Ditentukan oleh total poin. Ambang default Silver 50 dan Gold 150. Belanja tidak mengurangi poin.
+- **Potongan per level**: Persentasenya diatur admin dan langsung terpasang di keranjang.
+- **Halaman poin**: Menampilkan level, benefit tiap level, cara dapat poin, dan riwayat poin.
+
+Aplikasi membaca dua format respons `/loyalty`: format dengan `lifetime_points` dan `tiers[].tier`, serta format tier dinamis dengan `points` dan `tiers[].name`.
+
+### 9. Notifikasi & Bantuan
+
+- **Notifikasi**: Daftar notifikasi dan jumlah yang belum dibaca. Jumlahnya diperbarui tiap 20 detik selama beranda terbuka.
+- **Chat Bantuan**: Percakapan dengan admin lewat `/support/messages`.
+- **Info Toko & FAQ**: Diambil dari `GET /app-info` (lihat [Keterbatasan Saat Ini](#keterbatasan-saat-ini)).
 
 ---
 
@@ -103,9 +127,11 @@ lib/
 │   └── utils/
 │       └── json_parse.dart          ← Parser tipe data aman (double, int, bool, datetime)
 ├── services/
-│   └── api_services.dart            ← AuthService, ProductService, OrderService, ProfileService
-├── models.dart                      ← Product, CartItem, Order, UserProfile, status mapping
-└── main.dart                        ← Entry point, AppState, Navigasi, & seluruh UI Screens
+│   └── api_services.dart            ← Service auth, menu, pesanan, loyalty, notifikasi, chat, info toko, & profil
+├── models.dart                      ← Product, CartItem, Order, UserProfile, LoyaltySummary, OrderQuote, status mapping
+├── loyalty_screens.dart             ← Kartu member, halaman poin, & notifikasi
+├── settings_help_screens.dart       ← Pengaturan akun, bantuan, & chat
+└── main.dart                        ← Entry point, AppState, Navigasi, & layar utama
 ```
 
 ---
@@ -139,8 +165,8 @@ flutter run --dart-define=API_BASE_URL=http://<IP-KOMPUTER-ANDA>:8000/api
 # 3. Web / Desktop / iOS Simulator
 flutter run --dart-define=API_BASE_URL=http://127.0.0.1:8000/api
 
-# 4. Production / Cloudflare Tunnel (HTTPS)
-flutter run --dart-define=API_BASE_URL=https://api.koncospace.my.id/api
+# 4. Server produksi (HTTPS)
+flutter run --dart-define=API_BASE_URL=https://cofflow.my.id/api
 ```
 
 _Catatan: Nilai default fallback adalah `http://10.0.2.2:8000/api` pada `lib/core/constants/app_constants.dart`._
@@ -151,9 +177,9 @@ _Catatan: Nilai default fallback adalah `http://10.0.2.2:8000/api` pada `lib/cor
 
 Gunakan kredensial pengujian yang telah di-seed pada backend:
 
-| Role         | Email                      | Password   |
-| ------------ | -------------------------- | ---------- |
-| **Customer** | `customer@koncospace.test` | `password` |
+| Role         | Email                   | Password   |
+| ------------ | ----------------------- | ---------- |
+| **Customer** | `customer@cofflow.test` | `password` |
 
 _Atau buat akun baru langsung melalui menu **Daftar** di aplikasi._
 
@@ -165,7 +191,7 @@ _Atau buat akun baru langsung melalui menu **Daftar** di aplikasi._
 2. **Eksplorasi Menu**: Di layar Home, gunakan filter kategori (misal: "Coffee") $\rightarrow$ Produk tersaring dinamis.
    - Ketuk **Lihat Semua** di sebelah "Pilihan Populer" $\rightarrow$ Layar "Semua Menu" menampilkan seluruh produk $\rightarrow$ Ketuk produk untuk membuka detail.
 3. **Kustomisasi**: Pilih salah satu menu $\rightarrow$ Atur opsi condiment (Ukuran, Tingkat Manis, Extra, dll.) dan jumlah $\rightarrow$ Klik **Tambah ke Keranjang**.
-4. **Keranjang**: Masuk ke tab Keranjang $\rightarrow$ Verifikasi item, pilihan condiment, dan total harga $\rightarrow$ Klik **Pilih Pembayaran**.
+4. **Keranjang**: Masuk ke tab Keranjang $\rightarrow$ Verifikasi item, pilihan condiment, potongan membership, total harga, dan poin yang didapat $\rightarrow$ Klik **Pilih Pembayaran**.
 5. **Checkout**:
    - Pilih metode **Cash**, **QRIS**, atau **Virtual Account (BCA/BNI/BRI/Mandiri)**.
    - Klik **Pesan Sekarang**.
@@ -175,7 +201,8 @@ _Atau buat akun baru langsung melalui menu **Daftar** di aplikasi._
 7. **Tracking Antrean**: Tab Pesanan akan melakukan polling status tiap 5 detik (`pending` $\rightarrow$ `processing` $\rightarrow$ `ready` $\rightarrow$ `completed`).
 8. **Penyelesaian**: Saat status menjadi `completed`, dialog sukses muncul.
 9. **Riwayat & Profil**: Buka tab Profil $\rightarrow$ Verifikasi data pengguna dan daftar riwayat transaksi.
-10. **Keluar**: Tekan tombol Logout $\rightarrow$ Token dihapus dan layar kembali ke halaman Login.
+10. **Membership**: Ketuk kartu member di Home $\rightarrow$ Verifikasi level, jumlah poin, dan riwayat. Poin bertambah setelah pesanan berstatus `completed`.
+11. **Keluar**: Tekan tombol Logout $\rightarrow$ Token dihapus dan layar kembali ke halaman Login.
 
 ---
 
@@ -191,17 +218,29 @@ Format respons standar backend:
 }
 ```
 
-| Method | Endpoint         | Fungsi                                                                                |
-| ------ | ---------------- | ------------------------------------------------------------------------------------- |
-| `POST` | `/auth/register` | Mendaftarkan akun customer baru & mengembalikan token                                 |
-| `POST` | `/auth/login`    | Autentikasi email & password, mengembalikan token                                     |
-| `POST` | `/auth/logout`   | Mencabut token autentikasi aktif                                                      |
-| `GET`  | `/auth/me`       | Mengambil data profil pelanggan aktif                                                 |
-| `GET`  | `/menus`         | Mengambil seluruh katalog menu aktif                                                  |
-| `GET`  | `/categories`    | Mengambil daftar kategori menu                                                        |
-| `POST` | `/orders`        | Membuat pesanan baru (`preorder`, metode bayar, daftar item + `condiment_option_ids`) |
-| `GET`  | `/orders`        | Mengambil riwayat seluruh pesanan milik pelanggan                                     |
-| `GET`  | `/orders/{id}`   | Mengambil detail spesifik pesanan & status pembayaran                                 |
+| Method  | Endpoint                       | Fungsi                                                                                |
+| ------- | ------------------------------ | ------------------------------------------------------------------------------------- |
+| `POST`  | `/auth/register`               | Mendaftarkan akun customer baru & mengembalikan token                                 |
+| `POST`  | `/auth/login`                  | Autentikasi email & password, mengembalikan token                                     |
+| `POST`  | `/auth/logout`                 | Mencabut token autentikasi aktif                                                      |
+| `GET`   | `/auth/me`                     | Mengambil data profil pelanggan aktif                                                 |
+| `PUT`   | `/auth/change-password`        | Mengganti password & mengembalikan token baru                                         |
+| `PUT`   | `/auth/profile`                | Mengubah nama & nomor HP (**belum tersedia di backend**)                              |
+| `GET`   | `/app-info`                    | Info toko & FAQ (**belum tersedia di backend**)                                       |
+| `GET`   | `/menus`                       | Mengambil seluruh katalog menu aktif                                                  |
+| `GET`   | `/categories`                  | Mengambil daftar kategori menu                                                        |
+| `POST`  | `/orders/quote`                | Menghitung subtotal, potongan, total, & estimasi poin tanpa membuat pesanan           |
+| `POST`  | `/orders`                      | Membuat pesanan baru (`preorder`, metode bayar, daftar item + `condiment_option_ids`) |
+| `GET`   | `/orders`                      | Mengambil riwayat seluruh pesanan milik pelanggan                                     |
+| `GET`   | `/orders/{id}`                 | Mengambil detail spesifik pesanan & status pembayaran                                 |
+| `GET`   | `/loyalty`                     | Level, total poin, ambang, potongan, & benefit tiap level                             |
+| `GET`   | `/loyalty/history`             | Riwayat poin                                                                          |
+| `GET`   | `/notifications`               | Daftar notifikasi                                                                     |
+| `GET`   | `/notifications/unread-count`  | Jumlah notifikasi yang belum dibaca                                                   |
+| `PATCH` | `/notifications/{id}/read`     | Menandai satu notifikasi sudah dibaca                                                 |
+| `POST`  | `/notifications/mark-all-read` | Menandai semua notifikasi sudah dibaca                                                |
+| `GET`   | `/support/messages`            | Mengambil pesan chat bantuan                                                          |
+| `POST`  | `/support/messages`            | Mengirim pesan ke admin                                                               |
 
 Payload pembuatan order (`POST /orders`):
 
@@ -234,9 +273,30 @@ Payload pembuatan order (`POST /orders`):
 # Menjalankan linter static analysis
 flutter analyze
 
-# Membangun APK Release
-flutter build apk --release --dart-define=API_BASE_URL=https://<api-host>/api
+# Menjalankan tes
+flutter test
+
+# Membangun APK untuk semua jenis perangkat
+flutter build apk --release --dart-define=API_BASE_URL=https://cofflow.my.id/api
+
+# Membangun APK yang lebih kecil, khusus HP Android 64-bit
+flutter build apk --release --target-platform android-arm64 --dart-define=API_BASE_URL=https://cofflow.my.id/api
 ```
+
+Hasil build ada di `build/app/outputs/flutter-apk/app-release.apk`. Tanpa `--dart-define`, APK mengarah ke alamat emulator dan tidak bisa tersambung dari HP.
+
+APK release masih ditandatangani dengan debug key. Untuk diunggah ke Play Store, siapkan keystore sendiri dan ganti `applicationId` bawaan (`com.example.flutter_customer_cofflow`).
+
+---
+
+## Keterbatasan Saat Ini
+
+- **Edit profil dan halaman info toko/FAQ** belum berfungsi karena `PUT /auth/profile` dan `GET /app-info` belum ada di backend.
+- **Kolom pencarian di Home** belum menyaring menu.
+- **Pesanan aktif** di tab Pesanan hanya tersimpan selama aplikasi berjalan. Setelah aplikasi ditutup, pesanan tetap bisa dilihat di riwayat pada tab Profil.
+- **Halaman pembayaran QRIS/VA** tidak bisa dibuka kembali setelah ditinggalkan.
+- **Kode promo dan pembatalan pesanan** sudah didukung backend, tetapi belum ada di aplikasi.
+- **Tes "Shows splash branding when logged out"** gagal karena masih mencari teks "Konco Space", sedangkan splash screen sekarang memakai gambar logo.
 
 ---
 

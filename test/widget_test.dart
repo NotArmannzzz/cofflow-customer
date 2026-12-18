@@ -29,6 +29,25 @@ void main() {
     expect(summary.tiers.last.benefits.single.description, 'Klaim ke staf');
   });
 
+  test('Membership also reads the format with tiers named by the admin', () {
+    final summary = LoyaltySummary.fromJson({
+      'points': 75,
+      'tier': 'Silver',
+      'next_tier': 'Platinum',
+      'next_tier_at': 100,
+      'tiers': [
+        {'id': 1, 'name': 'Silver', 'threshold': 50, 'discount_percent': 5},
+        {'id': 2, 'name': 'Platinum', 'threshold': 100, 'discount_percent': 10},
+      ],
+    });
+
+    expect(summary.lifetimePoints, 75);
+    expect(summary.tier, 'silver');
+    expect(summary.nextTier, 'Platinum');
+    expect(summary.progress, 0.5);
+    expect(summary.tiers.map((t) => t.tier), ['silver', 'Platinum']);
+  });
+
   test('Cart quote reads the tier discount and estimated points', () {
     final quote = OrderQuote.fromJson({
       'subtotal': 40000,

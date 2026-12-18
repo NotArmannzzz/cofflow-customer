@@ -1243,6 +1243,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _loading = true;
   String? _error;
   int _unread = 0;
+  LoyaltySummary? _loyalty;
   Timer? _notifTimer;
 
   @override
@@ -1251,6 +1252,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadCategories();
     _loadProducts();
     _loadUnread();
+    _loadLoyalty();
     _notifTimer = Timer.periodic(const Duration(seconds: 20), (_) => _loadUnread());
   }
 
@@ -1275,8 +1277,19 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadUnread();
   }
 
-  void _openLoyalty() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => const LoyaltyScreen()));
+  Future<void> _loadLoyalty() async {
+    try {
+      final summary = await LoyaltyService.summary();
+      if (mounted) setState(() => _loyalty = summary);
+    } catch (_) {
+      // The card keeps its general text.
+    }
+  }
+
+  Future<void> _openLoyalty() async {
+    await Navigator.push(
+        context, MaterialPageRoute(builder: (_) => const LoyaltyScreen()));
+    _loadLoyalty();
   }
 
   Future<void> _loadCategories() async {
@@ -1404,6 +1417,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     },
                   ),
                 ),
+                if (_loyalty?.enabled ?? true) ...[
+                  const SizedBox(height: 24),
+                  _MembershipCard(summary: _loyalty, onTap: _openLoyalty),
+                ],
                 const SizedBox(height: 32),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -1487,77 +1504,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     itemCount: _products.length,
                     itemBuilder: (ctx, i) => ProductCard(product: _products[i]),
                   ),
-                const SizedBox(height: 32),
-                Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 24),
-                  padding: const EdgeInsets.all(28),
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: kBrandDark,
-                    borderRadius: BorderRadius.circular(32),
-                  ),
-                  child: Stack(
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'FLOW REWARDS',
-                            style: TextStyle(
-                              color: kBrandAccent,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 9,
-                              letterSpacing: 2,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Klaim kopi gratis kamu',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: -1,
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                          ElevatedButton(
-                            onPressed: _openLoyalty,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: kBrandAccent,
-                              foregroundColor: kBrandDark,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 24,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(100),
-                              ),
-                            ),
-                            child: const Text(
-                              'CEK POIN',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Positioned(
-                        right: -30,
-                        bottom: -30,
-                        child: Opacity(
-                          opacity: 0.1,
-                          child: Icon(
-                            LucideIcons.coffee,
-                            size: 140,
-                            color: kBrandAccent,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
                 const SizedBox(height: 32),
               ],
             ),

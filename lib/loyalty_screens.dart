@@ -22,6 +22,137 @@ const Map<String, Color> _tierColors = {
   'gold': kBrandAccent,
 };
 
+String _percent(double v) =>
+    '${v.toString().replaceFirst(RegExp(r'\.0$'), '').replaceAll('.', ',')}%';
+
+/// Home membership card. Shows the customer's own level and what the next one
+/// gives; falls back to a general invitation until [summary] is loaded.
+class _MembershipCard extends StatelessWidget {
+  const _MembershipCard({required this.summary, required this.onTap});
+
+  final LoyaltySummary? summary;
+  final VoidCallback onTap;
+
+  double _discountOf(String? tier) {
+    for (final t in summary?.tiers ?? const <TierThreshold>[]) {
+      if (t.tier == tier) return t.discountPercent;
+    }
+    return 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = summary;
+    final tierColor = _tierColors[s?.tier] ?? kBrandAccent;
+    final tierLabel = kTierLabels[s?.tier] ?? s?.tier ?? '';
+    final nextLabel = kTierLabels[s?.nextTier] ?? s?.nextTier;
+    final current = _discountOf(s?.tier);
+    final next = _discountOf(s?.nextTier);
+
+    final String headline;
+    if (s == null) {
+      headline = 'Makin sering pesan, makin besar potongannya';
+    } else if (nextLabel == null) {
+      headline = 'Kamu sudah di level tertinggi';
+    } else if (next > current) {
+      headline = '${s.pointsToNextTier} poin lagi untuk potongan ${_percent(next)}';
+    } else {
+      headline = '${s.pointsToNextTier} poin lagi menuju $nextLabel';
+    }
+
+    final detail = current > 0
+        ? 'Potongan ${_percent(current)} sudah aktif di keranjangmu'
+        : 'Pesan lewat aplikasi, poin masuk otomatis';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Material(
+        color: kBrandDark,
+        borderRadius: BorderRadius.circular(28),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Stack(children: [
+            Positioned(
+              right: -14,
+              bottom: -22,
+              child: Icon(LucideIcons.coffee,
+                  size: 110, color: kBrandAccent.withValues(alpha: 0.14)),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Icon(LucideIcons.award, size: 18, color: tierColor),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(s == null ? 'Flow Membership' : 'Member $tierLabel',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: tierColor, fontSize: 13, fontWeight: FontWeight.bold)),
+                  ),
+                  if (s != null)
+                    Text('  ·  ${s.lifetimePoints} poin',
+                        style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                ]),
+                const SizedBox(height: 14),
+                Padding(
+                  padding: const EdgeInsets.only(right: 32),
+                  child: Text(headline,
+                      style: GoogleFonts.plusJakartaSans(
+                          color: Colors.white,
+                          fontSize: 22,
+                          height: 1.25,
+                          fontWeight: FontWeight.bold)),
+                ),
+                const SizedBox(height: 6),
+                Text(detail,
+                    style: const TextStyle(
+                        color: Colors.white70, fontSize: 12, height: 1.4)),
+                if (s != null && nextLabel != null) ...[
+                  const SizedBox(height: 18),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(100),
+                    child: LinearProgressIndicator(
+                      value: s.progress,
+                      minHeight: 8,
+                      backgroundColor: Colors.white12,
+                      color: kBrandAccent,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    Text(tierLabel,
+                        style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                    Text(nextLabel,
+                        style: const TextStyle(
+                            color: kBrandAccent,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold)),
+                  ]),
+                ],
+                const SizedBox(height: 18),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                  decoration: BoxDecoration(
+                      color: kBrandAccent, borderRadius: BorderRadius.circular(100)),
+                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text('Lihat keuntungan',
+                        style: TextStyle(
+                            color: kBrandDark, fontSize: 12, fontWeight: FontWeight.bold)),
+                    SizedBox(width: 6),
+                    Icon(LucideIcons.chevronRight, size: 16, color: kBrandDark),
+                  ]),
+                ),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 // ─────────────────────────────────────────────────────────
 // LOYALTY — poin, tier, benefit, dan riwayat
 // ─────────────────────────────────────────────────────────
@@ -191,13 +322,9 @@ class _LoyaltyScreenState extends State<LoyaltyScreen> {
     final current = _summary!.tier == t.tier;
     final reached = _summary!.lifetimePoints >= t.threshold;
     final color = _tierColors[t.tier] ?? kBrandAccent;
-    final discount = t.discountPercent
-        .toString()
-        .replaceFirst(RegExp(r'\.0$'), '')
-        .replaceAll('.', ',');
     final benefits = [
       if (t.discountPercent > 0)
-        'Potongan $discount% per transaksi di aplikasi',
+        'Potongan ${_percent(t.discountPercent)} per transaksi di aplikasi',
       ...t.benefits.map((benefit) => benefit.description.isEmpty
           ? benefit.title
           : '${benefit.title}\n${benefit.description}'),
@@ -264,23 +391,73 @@ class _LoyaltyScreenState extends State<LoyaltyScreen> {
   }
 
   Widget _howToEarn(LoyaltySummary s) => Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
             color: kBrandAccent.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(20)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Row(children: [
-            Icon(LucideIcons.info, size: 16, color: kBrandDark),
-            SizedBox(width: 8),
-            Text('Cara dapat poin',
-                style: TextStyle(fontWeight: FontWeight.bold, color: kBrandDark)),
-          ]),
-          const SizedBox(height: 8),
-          Text(
-            '• Setiap 1 menu seharga ≥ ${_rupiah(s.minItemPrice)} = 1 poin (cek label "+poin" di menu).\n'
-            '• Poin masuk saat pesanan berstatus Selesai.\n'
-            '• Total poin menentukan level membership kamu.',
-            style: const TextStyle(fontSize: 12, height: 1.6, color: kBrandDark),
+          const Text('Cara dapat poin',
+              style: TextStyle(
+                  fontWeight: FontWeight.bold, fontSize: 15, color: kBrandDark)),
+          const SizedBox(height: 4),
+          const Text('Poin masuk otomatis, tidak perlu diklaim.',
+              style: TextStyle(fontSize: 12, color: kBrandDark)),
+          const SizedBox(height: 18),
+          _earnStep(1, 'Pesan lewat aplikasi',
+              'Pilih menu berlabel "+poin". Umumnya, tiap item seharga ${_rupiah(s.minItemPrice)} ke atas memberi 1 poin.'),
+          _earnStep(2, 'Tunggu pesanan selesai',
+              'Poin langsung masuk begitu pesananmu selesai.'),
+          _earnStep(3, 'Naik level',
+              'Makin banyak poin, makin tinggi levelmu. Belanja tidak mengurangi poin.'),
+          _earnStep(4, 'Nikmati potongannya',
+              'Kalau levelmu punya potongan, harga di keranjang langsung berkurang.'),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+                color: Colors.white, borderRadius: BorderRadius.circular(14)),
+            child: const Text.rich(
+              TextSpan(children: [
+                TextSpan(
+                    text: 'Contoh: ', style: TextStyle(fontWeight: FontWeight.bold)),
+                TextSpan(text: 'pesan 3 item berlabel "+1 poin", kamu dapat '),
+                TextSpan(
+                    text: '3 poin', style: TextStyle(fontWeight: FontWeight.bold)),
+                TextSpan(text: '.'),
+              ]),
+              style: TextStyle(fontSize: 12, height: 1.5, color: kBrandDark),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Tambahan seperti topping, pesanan langsung di kasir, dan pesanan yang dibatalkan tidak mendapat poin.',
+            style: TextStyle(fontSize: 11, height: 1.5, color: Colors.black54),
+          ),
+        ]),
+      );
+
+  Widget _earnStep(int number, String title, String description) => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(color: kBrandDark, shape: BoxShape.circle),
+            child: Text('$number',
+                style: const TextStyle(
+                    color: kBrandAccent, fontSize: 12, fontWeight: FontWeight.bold)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 13, color: kBrandDark)),
+              const SizedBox(height: 2),
+              Text(description,
+                  style: const TextStyle(fontSize: 12, height: 1.5, color: kBrandDark)),
+            ]),
           ),
         ]),
       );
