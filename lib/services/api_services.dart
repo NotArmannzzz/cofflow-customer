@@ -195,16 +195,14 @@ class OrderService {
           })
       .toList();
 
-  /// Server-side pricing of the cart (incl. voucher) without creating an order.
+  /// Server-side pricing of the cart without creating an order.
   static Future<OrderQuote> quote({
     required List<CartItem> cartItems,
-    int? voucherId,
   }) async {
     try {
       final res = await ApiClient.instance.post(
         ApiEndpoints.orderQuote,
         data: {
-          'voucher_id': ?voucherId,
           'items': _itemsPayload(cartItems),
         },
       );
@@ -219,7 +217,6 @@ class OrderService {
     required String paymentMethod, // cash | qris | virtual_account
     String? paymentChannel, // bca | bni | bri | mandiri (VA only)
     String orderType = 'preorder',
-    int? voucherId,
   }) async {
     try {
       final res = await ApiClient.instance.post(
@@ -228,7 +225,6 @@ class OrderService {
           'order_type': orderType,
           'payment_method': paymentMethod,
           'payment_channel': ?paymentChannel,
-          'voucher_id': ?voucherId,
           'items': _itemsPayload(cartItems),
         },
       );
@@ -279,18 +275,6 @@ class LoyaltyService {
     }
   }
 
-  static Future<List<PointReward>> rewards() async {
-    try {
-      final res = await ApiClient.instance.get(ApiEndpoints.loyaltyRewards);
-      return ((_unwrap(res) as List?) ?? const [])
-          .whereType<Map>()
-          .map((m) => PointReward.fromJson(Map<String, dynamic>.from(m)))
-          .toList();
-    } on DioException catch (e) {
-      throw ApiException(extractApiError(e));
-    }
-  }
-
   static Future<List<PointHistory>> history() async {
     try {
       final res = await ApiClient.instance.get(ApiEndpoints.loyaltyHistory);
@@ -303,26 +287,6 @@ class LoyaltyService {
     }
   }
 
-  static Future<List<UserVoucher>> vouchers() async {
-    try {
-      final res = await ApiClient.instance.get(ApiEndpoints.loyaltyVouchers);
-      return ((_unwrap(res) as List?) ?? const [])
-          .whereType<Map>()
-          .map((m) => UserVoucher.fromJson(Map<String, dynamic>.from(m)))
-          .toList();
-    } on DioException catch (e) {
-      throw ApiException(extractApiError(e));
-    }
-  }
-
-  static Future<UserVoucher> redeem(int rewardId) async {
-    try {
-      final res = await ApiClient.instance.post(ApiEndpoints.redeemReward(rewardId));
-      return UserVoucher.fromJson(Map<String, dynamic>.from(_unwrap(res) as Map));
-    } on DioException catch (e) {
-      throw ApiException(extractApiError(e));
-    }
-  }
 }
 
 class NotificationService {

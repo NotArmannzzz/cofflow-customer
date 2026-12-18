@@ -273,17 +273,46 @@ const Map<String, String> kTierLabels = {
   'gold': 'Gold',
 };
 
-class TierThreshold {
-  TierThreshold(this.tier, this.threshold);
-  final String tier;
-  final int threshold;
+class TierBenefit {
+  const TierBenefit({required this.title, required this.description});
+
+  final String title;
+  final String description;
+
+  factory TierBenefit.fromJson(Map<String, dynamic> json) => TierBenefit(
+        title: json['title']?.toString() ?? '',
+        description: json['description']?.toString() ?? '',
+      );
 }
 
-/// `/loyalty` summary: balance, tier and progress to the next tier.
+class TierThreshold {
+  const TierThreshold(
+    this.tier,
+    this.threshold, {
+    this.discountPercent = 0,
+    this.benefits = const [],
+  });
+
+  final String tier;
+  final int threshold;
+  final double discountPercent;
+  final List<TierBenefit> benefits;
+
+  factory TierThreshold.fromJson(Map<String, dynamic> json) => TierThreshold(
+        json['tier']?.toString() ?? '',
+        parseInt(json['threshold']),
+        discountPercent: parseDouble(json['discount_percent']),
+        benefits: (json['benefits'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(TierBenefit.fromJson)
+            .toList(),
+      );
+}
+
+/// `/loyalty` summary: points, tier and progress to the next tier.
 class LoyaltySummary {
   LoyaltySummary({
     required this.enabled,
-    required this.pointsBalance,
     required this.lifetimePoints,
     required this.tier,
     this.nextTier,
@@ -294,7 +323,6 @@ class LoyaltySummary {
   });
 
   final bool enabled;
-  final int pointsBalance;
   final int lifetimePoints;
   final String tier;
   final String? nextTier;
@@ -316,7 +344,6 @@ class LoyaltySummary {
 
   factory LoyaltySummary.fromJson(Map<String, dynamic> j) => LoyaltySummary(
         enabled: parseBool(j['enabled'], fallback: true),
-        pointsBalance: parseInt(j['points_balance']),
         lifetimePoints: parseInt(j['lifetime_points']),
         tier: j['tier']?.toString() ?? 'bronze',
         nextTier: j['next_tier']?.toString(),
@@ -324,55 +351,9 @@ class LoyaltySummary {
         pointsToNextTier: parseInt(j['points_to_next_tier']),
         minItemPrice: parseDouble(j['min_item_price']).round(),
         tiers: ((j['tiers'] as List?) ?? const [])
-            .whereType<Map>()
-            .map((t) => TierThreshold(t['tier']?.toString() ?? '', parseInt(t['threshold'])))
+            .whereType<Map<String, dynamic>>()
+            .map(TierThreshold.fromJson)
             .toList(),
-      );
-}
-
-/// Reward from the catalog that can be exchanged for a voucher.
-class PointReward {
-  PointReward({
-    required this.id,
-    required this.name,
-    required this.description,
-    required this.type,
-    required this.value,
-    this.maxDiscount,
-    required this.minOrder,
-    required this.pointsCost,
-    required this.minTier,
-    required this.soldOut,
-    required this.tierLocked,
-    required this.canRedeem,
-  });
-
-  final int id;
-  final String name;
-  final String description;
-  final String type; // nominal | percentage
-  final double value;
-  final double? maxDiscount;
-  final double minOrder;
-  final int pointsCost;
-  final String minTier;
-  final bool soldOut;
-  final bool tierLocked;
-  final bool canRedeem;
-
-  factory PointReward.fromJson(Map<String, dynamic> j) => PointReward(
-        id: parseInt(j['id']),
-        name: j['name']?.toString() ?? '',
-        description: j['description']?.toString() ?? '',
-        type: j['type']?.toString() ?? 'nominal',
-        value: parseDouble(j['value']),
-        maxDiscount: j['max_discount'] == null ? null : parseDouble(j['max_discount']),
-        minOrder: parseDouble(j['min_order']),
-        pointsCost: parseInt(j['points_cost']),
-        minTier: j['min_tier']?.toString() ?? 'bronze',
-        soldOut: parseBool(j['sold_out']),
-        tierLocked: parseBool(j['tier_locked']),
-        canRedeem: parseBool(j['can_redeem']),
       );
 }
 
@@ -397,42 +378,6 @@ class PointHistory {
         points: parseInt(j['points']),
         description: j['description']?.toString() ?? '',
         createdAt: parseDateTime(j['created_at'])?.toLocal(),
-      );
-}
-
-class UserVoucher {
-  UserVoucher({
-    required this.id,
-    required this.code,
-    required this.name,
-    required this.type,
-    required this.value,
-    this.maxDiscount,
-    required this.minOrder,
-    required this.status,
-    this.expiresAt,
-  });
-
-  final int id;
-  final String code;
-  final String name;
-  final String type;
-  final double value;
-  final double? maxDiscount;
-  final double minOrder;
-  final String status; // available | used | expired
-  final DateTime? expiresAt;
-
-  factory UserVoucher.fromJson(Map<String, dynamic> j) => UserVoucher(
-        id: parseInt(j['id']),
-        code: j['code']?.toString() ?? '',
-        name: j['name']?.toString() ?? '',
-        type: j['type']?.toString() ?? 'nominal',
-        value: parseDouble(j['value']),
-        maxDiscount: j['max_discount'] == null ? null : parseDouble(j['max_discount']),
-        minOrder: parseDouble(j['min_order']),
-        status: j['status']?.toString() ?? 'available',
-        expiresAt: parseDateTime(j['expires_at'])?.toLocal(),
       );
 }
 
@@ -467,19 +412,19 @@ class AppNotification {
 class OrderQuote {
   OrderQuote({
     required this.subtotal,
-    required this.voucherDiscount,
+    required this.tierDiscount,
     required this.total,
     required this.estimatedPoints,
   });
 
   final double subtotal;
-  final double voucherDiscount;
+  final double tierDiscount;
   final double total;
   final int estimatedPoints;
 
   factory OrderQuote.fromJson(Map<String, dynamic> j) => OrderQuote(
         subtotal: parseDouble(j['subtotal']),
-        voucherDiscount: parseDouble(j['voucher_discount']),
+        tierDiscount: parseDouble(j['tier_discount']),
         total: parseDouble(j['total']),
         estimatedPoints: parseInt(j['estimated_points']),
       );
